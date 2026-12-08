@@ -16,7 +16,7 @@ Then make one git commit with a clear message and show me git log --oneline. Do 
 
 ## Model and reasoning effort
 
-- Model family used: GPT-6 (Codex). The exact model variant and configured reasoning effort were unavailable in the session metadata.
+- Model: GPT-6.2 Sol, reasoning effort: Light (second of five levels on the Codex effort slider). Source: read from the Codex UI by the user, not self-reported by the model.
 - A focused reasoning pass fits this stage because the brief already defines the user and core features. The work calls for checking scope boundaries and turning requirements into measurable acceptance checks.
 
 ## Outputs
