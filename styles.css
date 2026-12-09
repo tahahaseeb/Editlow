@@ -97,3 +97,11 @@ main p {
   color: #465249;
   line-height: 1.6;
 }
+
+[data-storage-error] {
+  color: #8c241a;
+}
+
+[data-storage-error]:empty {
+  margin: 0;
+}

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Clients | Editlow</title>
   <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -20,7 +21,11 @@
   </header>
   <main class="wrapper" id="main" tabindex="-1">
     <h1>Clients</h1>
-    <p>Your clients and their videos will appear here.</p>
+    <p data-storage-status role="status">Open Editlow over local HTTP to load saved work.</p>
+    <p data-storage-error role="alert"></p>
+    <p data-ready hidden>Your clients and their videos will appear here.</p>
+    <p data-empty="clients" hidden>No clients yet.</p>
+    <p>Saved work stays in this browser on this site.</p>
   </main>
 </body>
 </html>

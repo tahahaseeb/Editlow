@@ -36,3 +36,36 @@ Headless Chrome over local HTTP opened all three pages, verified each current-pa
 2. Select Clients, Deadlines, and Dashboard. Confirm each page opens with the matching heading and highlighted current link.
 3. Open `index.html` in a fresh tab and press Tab. Confirm the skip link appears. Continue pressing Tab to see the focus outline move across the links, then press Enter to open the focused page.
 4. Set the viewport to 320 px wide with browser developer tools and visit each page. Confirm the links wrap as needed and there is no horizontal scrolling.
+
+## Milestone 2 — Storage adapter and empty state
+
+### Exact prompt
+
+```text
+Stage 3 (Build), milestone 2 only. Read AGENTS.md and docs/02-plan.md first. Implement ONLY milestone 2: the storage adapter and empty state.\
+\
+Rules: plain JavaScript ES modules, no dependencies, no npm install, fake demo data only. Persist one versioned JSON document (schemaVersion 1, clients and videos arrays) through an injected storage interface backed by localStorage in the browser. Empty storage must start with empty arrays and the app must show a clear empty state. Report malformed data, unsupported schema versions and failed writes visibly, without overwriting the stored value and without claiming a failed save succeeded. Show the note that saved work stays in this browser.\
+\
+Write tests with node:test and node:assert/strict using an in-memory storage per test. Cover initial load, round-trip save and reload, malformed data, unsupported schema version, and failed writes. Run node --test and show me the full output.\
+\
+Append to evidence/stage-03-build.md a new section for milestone 2 with: the exact prompt I gave you, "Model: GPT-6.2 Sol, reasoning effort: Medium (third of five levels). Source: read from the Codex UI by the user.", what you built, the test result, and how I verify it by hand in the browser.\
+\
+Make one clear commit and push to origin main. Show git log --oneline and git status.
+```
+
+Model: GPT-6.2 Sol, reasoning effort: Medium (third of five levels). Source: read from the Codex UI by the user.
+
+### What was built
+
+The browser uses an injected storage adapter backed by `localStorage`. On the first visit it saves a version 1 document with empty client and video arrays under `editlow`. Existing data is read and validated before a save. The three pages show an empty state or a storage error as appropriate, along with a note that saved work stays in this browser on this site.
+
+### Test result
+
+`node --test` on Node.js 24.22.3 passed all eight tests. The cases cover empty loads, first-visit initialization, document round-tripping, invalid data and schema versions, failed writes, and failed reads. Headless Chrome verified the three empty states at 320 px, preservation of malformed and unsupported values, and a visible save error when a simulated write failed.
+
+### Verify by hand in the browser
+
+1. From the repository root run `python -m http.server 8000 --bind 127.0.0.1`. In a fresh private window open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Visit all three pages and check their empty state and browser storage note.
+2. In DevTools, inspect the site's Local Storage. Confirm `editlow` contains `{"schemaVersion":1,"clients":[],"videos":[]}` and stays the same after reload.
+3. In that private window's DevTools Console, run `localStorage.setItem('editlow', '{broken')` and reload. Confirm the page shows a malformed-data error and the stored text is still `{broken`. Repeat with `localStorage.setItem('editlow', '{"schemaVersion":2,"clients":[],"videos":[]}')` to check the unsupported-version error and unchanged value.
+4. To simulate a failed first save, remove the test key with `localStorage.removeItem('editlow')`. In DevTools Sources, set a breakpoint on the line in `src/app.mjs` that calls `browserStorage.load`, then reload. While paused, run `Storage.prototype.setItem = () => { throw new DOMException('Test quota', 'QuotaExceededError'); }` in the Console and resume. Confirm the page says it could not save to browser storage and the key is still absent. Remove the breakpoint and reload to restore the normal behavior.
