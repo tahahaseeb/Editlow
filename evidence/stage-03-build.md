@@ -97,3 +97,52 @@ Node.js 24.22.3 passed all 12 tests with `node --test` (4 client tests and 8 sto
 3. Add `  Demo Studio A  ` and reload. Check the trimmed name and note the client's ID in the browser's local storage under `editlow`.
 4. Choose **Rename**, clear the field and choose **Save name**. Confirm the error appears and the existing name remains.
 5. Enter ` Demo Studio B `, save and reload. Confirm the single row reads Demo Studio B and the stored ID matches step 3.
+
+## Milestone 4 — Client video lists and video creation
+
+### Exact prompt
+
+```text
+Stage 3 (Build), milestone 4 only. Read AGENTS.md and docs/02-plan.md first.\
+\
+Implement ONLY: a client's video list and video creation.\
+\
+A video has:\
+\
+\- id\
+\- clientId (must exist)\
+\- required trimmed title\
+\- status (default Pending)\
+\- a nullable deadline\
+\
+Open a client from the Clients screen to see its videos with status and deadline.\
+\
+Tests:\
+\
+\- Required titles\
+\- Client association\
+\- Pending default\
+\- A new video survives reload\
+\
+Model: GPT-6.3 Astra, reasoning effort: Light.\
+\
+Rules: plain HTML, CSS and JavaScript only, no dependencies, no npm install, fake demo data only (Demo Studio A and B, Sample Cut 1 to 4), no secrets. Follow AGENTS.md. Add or update tests with node:test and node:assert/strict and run node --test, then show me the full output. Append a section to evidence/stage-03-build.md (create the file if missing) with: milestone name, the exact prompt I gave you, "Model: GPT-6.3 Astra, reasoning effort: Light. Source: read from the Codex UI by the user.", what you built, the test result, and how I verify it by hand in the browser. Make one clear commit and push (or open a PR if pushing to main is not possible). Show git log --oneline and git status.
+```
+
+Model: GPT-6.3 Astra, reasoning effort: Light. Source: read from the Codex UI by the user.
+
+### What was built
+
+Client names link to a per-client video page. The form requires a trimmed title and accepts an optional calendar date. Creation checks the client ID, assigns a UUID and Pending status, and saves through the storage adapter. Each row shows the title, status and deadline or “No deadline”.
+
+### Test result
+
+Node.js 24.22.3 passed all 17 tests with `node --test`, including five new video tests. Chromium at 320 pixels wide verified separate client lists, whitespace rejection, dated and undated videos, Pending status, reload persistence and a missing client link.
+
+### Verify by hand in the browser
+
+1. From the repository root run `python3 -m http.server 8014 --bind 127.0.0.1`. Open `http://127.0.0.1:8014/clients.html` in a fresh browser profile.
+2. Add Demo Studio A and Demo Studio B. Open Demo Studio A by selecting its name.
+3. Submit only spaces as the title. Confirm a visible error and an empty list.
+4. Add ` Sample Cut 1 ` without a deadline. Reload and check for Sample Cut 1, Pending and No deadline.
+5. Select **All clients**, open Demo Studio B and confirm its list is empty. Add Sample Cut 2 with a deadline of 2028-02-29. Reload and verify only Sample Cut 2 appears with Pending and the date. Return to Demo Studio A and verify only Sample Cut 1 appears.

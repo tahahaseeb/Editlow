@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client videos | Editlow</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrapper header-inner">
+      <span class="wordmark">Editlow</span>
+      <nav aria-label="Main">
+        <a href="index.html">Dashboard</a>
+        <a href="clients.html">Clients</a>
+        <a href="deadlines.html">Deadlines</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrapper" id="main" tabindex="-1">
+    <a href="clients.html">All clients</a>
+    <h1>Client videos</h1>
+    <p data-storage-status role="status">Open Editlow over local HTTP to load saved work.</p>
+    <p data-storage-error role="alert"></p>
+    <form id="video-form" hidden>
+      <div class="client-controls">
+        <label>Video title
+          <input name="title" required aria-describedby="video-error">
+        </label>
+        <label>Deadline (optional)
+          <input name="deadline" type="date" max="9999-12-31">
+        </label>
+        <button type="submit">Add video</button>
+      </div>
+      <p id="video-error" role="alert"></p>
+    </form>
+    <ul data-ready hidden aria-label="Videos"></ul>
+    <p data-empty="videos" hidden>No videos yet for this client.</p>
+    <p>Saved work stays in this browser on this site.</p>
+  </main>
+</body>
+</html>

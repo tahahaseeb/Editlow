@@ -106,7 +106,7 @@ main p {
   margin: 0;
 }
 
-#client-form, ul[data-ready] {
+#client-form, #video-form, ul[data-ready] {
   max-width: 38rem;
   margin: 1.5rem 0;
   padding: 0;
@@ -123,7 +123,7 @@ main p {
   margin-top: 0.5rem;
 }
 
-.client-controls input, ul[data-ready] span {
+.client-controls input, ul[data-ready] span, ul[data-ready] a {
   flex: 1 1 13rem;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -152,6 +152,27 @@ ul[data-ready] li {
   border-bottom: 1px solid #d6ddd4;
 }
 
-#name-error {
+#name-error, #video-error {
   color: #8c241a;
+}
+
+main a {
+  color: #164633;
+  font-weight: 600;
+}
+
+main > a + h1 {
+  margin-top: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+#video-form .client-controls {
+  align-items: end;
+}
+
+#video-form label {
+  display: grid;
+  gap: 0.5rem;
+  flex: 1 1 12rem;
+  min-width: 0;
 }

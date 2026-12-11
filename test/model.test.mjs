@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, renameClient } from '../src/model.mjs';
+import { createClient, renameClient, createVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 function emptyData() {
@@ -44,4 +44,56 @@ test('created and renamed clients survive storage adapter reloads', () => {
   const { id } = data.clients[0];
   second.save(renameClient(loaded, id, 'Demo Studio B'));
   assert.deepEqual(createStorage(storage).load().clients, [{ id, name: 'Demo Studio B' }]);
+});
+
+test('video titles are required and trimmed', () => {
+  const data = createClient(emptyData(), 'Demo Studio A');
+  const { id } = data.clients[0];
+  for (const title of [undefined, null, '', ' \t ']) {
+    assert.throws(() => createVideo(data, id, title), /Enter a video title/);
+  }
+  assert.equal(createVideo(data, id, ' Sample Cut 1 ').videos[0].title, 'Sample Cut 1');
+});
+
+test('videos require an existing client and lists stay separate', () => {
+  const data = createClient(createClient(emptyData(), 'Demo Studio A'), 'Demo Studio B');
+  const [a, b] = data.clients;
+  assert.throws(() => createVideo(data, 'missing', 'Sample Cut 1'), /Client not found/);
+  const first = createVideo(data, a.id, 'Sample Cut 1');
+  const both = createVideo(first, b.id, 'Sample Cut 2');
+  assert.notEqual(both.videos[0].id, both.videos[1].id);
+  assert.equal(both.videos[0].clientId, a.id);
+  assert.equal(both.videos[1].clientId, b.id);
+  assert.deepEqual(videosForClient(both, a.id), [both.videos[0]]);
+  assert.deepEqual(videosForClient(both, b.id), [both.videos[1]]);
+});
+
+test('new videos default to Pending with no deadline', () => {
+  const data = createClient(emptyData(), 'Demo Studio A');
+  const [video] = createVideo(data, data.clients[0].id, 'Sample Cut 1').videos;
+  assert.match(video.id, /\S/);
+  assert.equal(video.status, 'Pending');
+  assert.equal(video.deadline, null);
+  assert.deepEqual(data.videos, []);
+});
+
+test('video deadlines reject impossible and malformed dates', () => {
+  const data = createClient(emptyData(), 'Demo Studio A');
+  for (const date of ['2027-02-29', '2027-13-01', '2027-2-1']) {
+    assert.throws(() => createVideo(data, data.clients[0].id, 'Sample Cut 1', date), /valid deadline/);
+  }
+});
+
+test('a new video survives reload with its ID, client and deadline', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const data = createClient(emptyData(), 'Demo Studio A');
+  const created = createVideo(data, data.clients[0].id, 'Sample Cut 1', '2028-02-29');
+  createStorage(storage).save(created);
+  const loaded = createStorage(storage).load();
+  assert.deepEqual(loaded, created);
+  assert.equal(loaded.videos[0].deadline, '2028-02-29');
 });

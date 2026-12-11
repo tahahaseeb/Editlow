@@ -1,4 +1,4 @@
-import { createClient, renameClient } from './model.mjs';
+import { createClient, renameClient, createVideo, videosForClient } from './model.mjs';
 import { createStorage } from './storage.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
@@ -14,13 +14,22 @@ try {
     setItem: (key, value) => window.localStorage.setItem(key, value),
   });
   const data = browserStorage.load({ initialize: true });
-  const isEmpty = data[emptyState.dataset.empty].length === 0;
-  emptyState.hidden = !isEmpty;
-  readyState.hidden = isEmpty;
-  const form = document.querySelector("#client-form");
-  if (form) setupClients(form, browserStorage, data.clients);
+  const clientForm = document.querySelector('#client-form');
+  const videoForm = document.querySelector('#video-form');
+  if (clientForm) {
+    setupClients(clientForm, browserStorage, data.clients);
+  } else if (videoForm) {
+    setupVideos(videoForm, browserStorage, data);
+  } else {
+    showListState(data[emptyState.dataset.empty]);
+  }
 } catch (error) {
   storageError.textContent = error.message;
+}
+
+function showListState(records) {
+  emptyState.hidden = records.length > 0;
+  readyState.hidden = !records.length;
 }
 
 function setupClients(form, storage, clients) {
@@ -41,12 +50,12 @@ function setupClients(form, storage, clients) {
   }
 
   function render(records) {
-    emptyState.hidden = records.length > 0;
-    readyState.hidden = !records.length;
+    showListState(records);
     readyState.replaceChildren();
     for (const client of records) {
       const row = document.createElement('li');
-      const name = document.createElement('span');
+      const name = document.createElement('a');
+      name.href = 'videos.html?clientId=' + encodeURIComponent(client.id);
       name.textContent = client.name;
       const rename = document.createElement('button');
       rename.textContent = 'Rename';
@@ -75,5 +84,47 @@ function setupClients(form, storage, clients) {
   });
 
   render(clients);
+  form.hidden = false;
+}
+
+function setupVideos(form, storage, data) {
+  const clientId = new URLSearchParams(location.search).get('clientId');
+  const client = data.clients.find(record => record.id === clientId);
+  if (!client) throw new Error('Client not found. Choose a client from All clients.');
+
+  document.querySelector('h1').textContent = client.name + ' videos';
+  const { title, deadline } = form.elements;
+  const error = form.querySelector('[role="alert"]');
+
+  function render(current) {
+    const videos = videosForClient(current, clientId);
+    showListState(videos);
+    readyState.replaceChildren();
+    for (const video of videos) {
+      const row = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = video.title;
+      const details = document.createElement('small');
+      details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
+      row.append(name, details);
+      readyState.append(row);
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      const next = createVideo(storage.load(), clientId, title.value, deadline.value || null);
+      storage.save(next);
+      render(next);
+      form.reset();
+      error.textContent = '';
+    } catch (problem) {
+      error.textContent = problem.message;
+    }
+    title.focus();
+  });
+
+  render(data);
   form.hidden = false;
 }
