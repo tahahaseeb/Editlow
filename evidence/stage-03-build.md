@@ -80,7 +80,7 @@ Stage 3 (Build), milestone 3 only. Read AGENTS.md and docs/02-plan.md first. Imp
 Rules: plain HTML, CSS and JavaScript only, no dependencies, no npm install, fake demo data only (Demo Studio A and B), no secrets. Follow AGENTS.md. Add or update tests with node:test and node:assert/strict and run node --test, then show me the full output. Append a section to evidence/stage-03-build.md with: milestone name, the exact prompt I gave you, "Model: [MODEL + EFFORT]. Source: read from the Codex UI by the user.", what you built, the test result, and how I verify it by hand in the browser. Make one clear commit and push (or open a PR if pushing to main is not possible). Show git log --oneline and git status.
 ```
 
-Model: [MODEL + EFFORT]. Source: read from the Codex UI by the user.
+Model: GPT-6.3 Astra, reasoning effort: Light. Source: read from the Codex UI by the user.
 
 ### What was built
 
