@@ -23,7 +23,16 @@
     <h1>Clients</h1>
     <p data-storage-status role="status">Open Editlow over local HTTP to load saved work.</p>
     <p data-storage-error role="alert"></p>
-    <p data-ready hidden>Your clients and their videos will appear here.</p>
+    <form id="client-form" hidden novalidate>
+      <label for="client-name">Client name</label>
+      <div class="client-controls">
+        <input id="client-name" required aria-describedby="name-error">
+        <button type="submit">Add client</button>
+        <button type="button" hidden>Cancel</button>
+      </div>
+      <p id="name-error" role="alert"></p>
+    </form>
+    <ul data-ready hidden aria-label="Clients"></ul>
     <p data-empty="clients" hidden>No clients yet.</p>
     <p>Saved work stays in this browser on this site.</p>
   </main>

@@ -69,3 +69,31 @@ The browser uses an injected storage adapter backed by `localStorage`. On the fi
 2. In DevTools, inspect the site's Local Storage. Confirm `editlow` contains `{"schemaVersion":1,"clients":[],"videos":[]}` and stays the same after reload.
 3. In that private window's DevTools Console, run `localStorage.setItem('editlow', '{broken')` and reload. Confirm the page shows a malformed-data error and the stored text is still `{broken`. Repeat with `localStorage.setItem('editlow', '{"schemaVersion":2,"clients":[],"videos":[]}')` to check the unsupported-version error and unchanged value.
 4. To simulate a failed first save, remove the test key with `localStorage.removeItem('editlow')`. In DevTools Sources, set a breakpoint on the line in `src/app.mjs` that calls `browserStorage.load`, then reload. While paused, run `Storage.prototype.setItem = () => { throw new DOMException('Test quota', 'QuotaExceededError'); }` in the Console and resume. Confirm the page says it could not save to browser storage and the key is still absent. Remove the breakpoint and reload to restore the normal behavior.
+
+## Milestone 3 — Client creation and renaming
+
+### Exact prompt
+
+```text
+Stage 3 (Build), milestone 3 only. Read AGENTS.md and docs/02-plan.md first. Implement ONLY: client creation and renaming on the Clients screen. A client has a stable string id and a required, trimmed name. Reject empty names with a visible message. Renaming keeps the id. Save through the storage adapter from milestone 2. Tests: required names, retained ids, persistence after reload.\
+\
+Rules: plain HTML, CSS and JavaScript only, no dependencies, no npm install, fake demo data only (Demo Studio A and B), no secrets. Follow AGENTS.md. Add or update tests with node:test and node:assert/strict and run node --test, then show me the full output. Append a section to evidence/stage-03-build.md with: milestone name, the exact prompt I gave you, "Model: [MODEL + EFFORT]. Source: read from the Codex UI by the user.", what you built, the test result, and how I verify it by hand in the browser. Make one clear commit and push (or open a PR if pushing to main is not possible). Show git log --oneline and git status.
+```
+
+Model: [MODEL + EFFORT]. Source: read from the Codex UI by the user.
+
+### What was built
+
+The Clients screen lists saved names and provides a labeled form for adding or renaming clients. The model trims names, rejects blank input and generates a UUID only on creation. The list updates after the milestone 2 storage adapter saves successfully.
+
+### Test result
+
+Node.js 24.22.3 passed all 12 tests with `node --test` (4 client tests and 8 storage tests). Chromium verified blank-name errors, trimming, creation, renaming, unchanged ID across reloads and a visible error on a simulated failed write.
+
+### Verify by hand in the browser
+
+1. Run `python3 -m http.server 8000 --bind 127.0.0.1` from the repository root. Open `http://127.0.0.1:8000/clients.html` in a fresh browser profile.
+2. Enter only spaces and choose **Add client**. Expect “Enter a client name.” and no new row.
+3. Add `  Demo Studio A  ` and reload. Check the trimmed name and note the client's ID in the browser's local storage under `editlow`.
+4. Choose **Rename**, clear the field and choose **Save name**. Confirm the error appears and the existing name remains.
+5. Enter ` Demo Studio B `, save and reload. Confirm the single row reads Demo Studio B and the stored ID matches step 3.

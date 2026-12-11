@@ -105,3 +105,53 @@ main p {
 [data-storage-error]:empty {
   margin: 0;
 }
+
+#client-form, ul[data-ready] {
+  max-width: 38rem;
+  margin: 1.5rem 0;
+  padding: 0;
+}
+
+.client-controls, ul[data-ready] li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.client-controls {
+  margin-top: 0.5rem;
+}
+
+.client-controls input, ul[data-ready] span {
+  flex: 1 1 13rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.client-controls input, button {
+  font: inherit;
+  color: #164633;
+  border: 1px solid #658071;
+  border-radius: 0.375rem;
+  padding: 0.625rem 0.875rem;
+  background: white;
+}
+
+button {
+  cursor: pointer;
+}
+
+button[type="submit"], button:hover {
+  background: #164633;
+  color: white;
+}
+
+ul[data-ready] li {
+  padding-block: 0.75rem;
+  border-bottom: 1px solid #d6ddd4;
+}
+
+#name-error {
+  color: #8c241a;
+}
