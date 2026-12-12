@@ -1,0 +1,62 @@
+name: Editlow production backup acceptance (10G-B)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Approved Pages deployment commit (full SHA)
+        required: true
+        default: c46d43d24050b4dc748274126010a1fb58bd0c6d
+        type: string
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  backup:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install isolated Playwright and Chromium
+        run: |
+          dir="$(cygpath -u "$RUNNER_TEMP")/editlow-backup"
+          mkdir "$dir"
+          cp .github/scripts/backup-acceptance.mjs "$dir/"
+          cd "$dir"
+          npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          node node_modules/playwright/cli.js install chromium
+      - name: Verify successful production deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.expected_sha }}
+        run: |
+          [[ "$GITHUB_REPOSITORY" == tahahaseeb/Editlow && "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]
+          api="repos/$GITHUB_REPOSITORY/deployments"
+          latest=$(gh api "$api?environment=github-pages&per_page=1" --jq '.[0] | [.id,.sha] | @tsv')
+          latest=${latest%$'\r'}
+          read -r id sha <<< "$latest"
+          echo "Pages deployment $id commit $sha"
+          [[ "$id" =~ ^[0-9]+$ && "$sha" == "$EXPECTED" ]]
+          status=$(gh api "$api/$id/statuses?per_page=1" --jq '.[0] | .state + " " + .environment_url')
+          status=${status%$'\r'}
+          [[ "$status" == "success https://tahahaseeb.github.io/Editlow/" ]]
+          echo "PASS deployment"
+      - name: Report setup or deployment blocker
+        if: failure()
+        run: echo 'BLOCKED 10G-B — setup or deployment verification failed'
+      - name: Verify production export
+        run: |
+          cd "$(cygpath -u "$RUNNER_TEMP")/editlow-backup"
+          node backup-acceptance.mjs
