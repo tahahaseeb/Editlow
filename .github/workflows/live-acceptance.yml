@@ -1,0 +1,52 @@
+name: Editlow live acceptance (10F)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Require the reviewed repository and work branch
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "tahahaseeb/Editlow" || "$GITHUB_REF" != "refs/heads/work" ]]; then
+            echo "::error::Dispatch this workflow on tahahaseeb/Editlow branch work."
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify reviewed bytes and install isolated browser
+        run: |
+          set -euo pipefail
+          dir="$(cygpath -u "$RUNNER_TEMP")/editlow-10f"
+          mkdir "$dir"
+          # Read the committed blob directly to avoid Windows CRLF conversion.
+          git cat-file blob "$GITHUB_SHA:.github/scripts/editlow-10f.mjs" > "$dir/editlow-10f.mjs"
+          cd "$dir"
+          echo 'f75335716650524b735b690cfa5dc9f5d282b35e943a0cc37b866059b2abd9bc  editlow-10f.mjs' | sha256sum -c -
+          npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          node node_modules/playwright/cli.js install chromium
+      - name: Run AC-01 through AC-05 against GitHub Pages
+        run: |
+          set -euo pipefail
+          cd "$(cygpath -u "$RUNNER_TEMP")/editlow-10f"
+          echo "Workflow commit $GITHUB_SHA"
+          echo 'f75335716650524b735b690cfa5dc9f5d282b35e943a0cc37b866059b2abd9bc  editlow-10f.mjs' | sha256sum -c -
+          status=0
+          node editlow-10f.mjs 2>&1 | tee live.log || status=$?
+          echo "Runner exit code $status"
+          if (( status != 0 )); then exit "$status"; fi
+          tr -d '\r' < live.log | grep -Fx 'LIVE 5/5 PASS'
