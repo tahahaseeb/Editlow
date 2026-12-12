@@ -1,1 +1,49 @@
 # Editlow
+
+Editlow is a browser-based tracker for freelance video editors. It keeps client work, revision feedback and deadlines together without requiring an account or a backend.
+
+**Public deployment is pending.** You can run Editlow locally using the instructions below.
+
+## Run locally on Windows
+
+Use a current browser with JavaScript and site storage enabled. These instructions use Python 3’s built-in HTTP server. Editlow needs no build step or package installation.
+
+1. Open PowerShell in the repository root, the folder containing `index.html`.
+2. Start the local server and leave the terminal open.
+
+   ```powershell
+   py -3 -m http.server 8000 --bind 127.0.0.1
+   ```
+
+   If Python 3 is available as `python` and you don’t have the `py` launcher, use `python -m http.server 8000 --bind 127.0.0.1` instead.
+
+3. Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. Use this address so the browser can load the JavaScript modules over HTTP.
+
+Press **Ctrl+C** in PowerShell to stop the server.
+
+## Track work
+
+- **Clients** — Add or rename clients. Select a client’s name to see their videos and add a new one.
+- **Videos** — New videos start as Pending. Edit the title, status and optional deadline. A video’s client is fixed at creation in the current MVP.
+- **Revision notes** — Add feedback to a video and review notes newest first, with timestamps in your local time.
+- **Dashboard** — See the total number of videos across clients and counts for Pending, Editing, Revision and Done.
+- **Deadlines** — See dated, open videos earliest first. Dates before today in your local calendar are marked overdue. Select a title to open its editor.
+
+## Where your work is saved
+
+Editlow saves clients, videos and submitted notes in your browser’s `localStorage`. To return to saved work, use the same browser profile and origin. An origin consists of the protocol, hostname and port. For example, switching from `127.0.0.1` to `localhost` or changing the port opens a separate storage area.
+
+The local preview and a future deployed site use separate storage. Editlow does not sync records between them, across profiles or across devices.
+
+**Clearing site data can permanently remove your saved work.** Editlow has no server backup. Submit revision notes before refreshing or leaving the page because unsaved drafts are temporary.
+
+## Run the tests
+
+Use **Node.js 24** for testing. From the repository root, run these commands in PowerShell.
+
+```powershell
+node --version
+node --test
+```
+
+The version should start with `v24.`. The built-in Node.js test runner runs the model and storage tests without the local HTTP server or an npm install.
