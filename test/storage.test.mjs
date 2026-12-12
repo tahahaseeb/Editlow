@@ -184,3 +184,59 @@ test('malformed revision notes and invalid UTC timestamps block writes', () => {
     verifyRejected(data => Object.assign(data.videos[0].revisionNotes[0], fields));
   }
 });
+
+test('export accepts a saved empty version one document without writing', () => {
+  const empty = { schemaVersion: 1, clients: [], videos: [] };
+  const adapter = createStorage({ getItem: () => JSON.stringify(empty) });
+  assert.deepEqual(JSON.parse(adapter.exportBackup()), empty);
+});
+
+test('export reads the latest complete document once and preserves the original JSON', () => {
+  const storage = memoryStorage();
+  const adapter = createStorage(storage);
+  const original = storedWork();
+  adapter.save(original);
+  const clients = createClient(original, 'Demo Studio B');
+  const secondId = clients.clients[1].id;
+  const third = createVideo(clients, secondId, 'Sample Cut 3', '2027-01-02');
+  const fourth = createVideo(third, secondId, 'Sample Cut 4');
+  const latest = addRevisionNote(fourth, fourth.videos[0].id, 'Café 🎬\nAdjust color.', new Date(2000));
+  const statuses = ['Pending', 'Editing', 'Revision', 'Done'];
+  latest.videos.forEach((video, i) => { video.status = statuses[i]; });
+  const raw = JSON.stringify(latest, null, 2);
+  storage.setItem(STORAGE_KEY, raw);
+  const read = storage.getItem;
+  let reads = 0;
+  storage.getItem = key => {
+    assert.equal(key, STORAGE_KEY);
+    reads++;
+    return read(key);
+  };
+  storage.setItem = () => assert.fail('Export must never write');
+  const backup = adapter.exportBackup();
+  assert.equal(reads, 1);
+  assert.equal(backup, raw);
+  assert.deepEqual(JSON.parse(backup), latest);
+  assert.equal(read(STORAGE_KEY), raw);
+});
+
+test('export refuses missing or inaccessible storage without initializing it', () => {
+  const storage = memoryStorage();
+  const adapter = createStorage(storage);
+  storage.setItem = () => assert.fail('Export must never initialize storage');
+  assert.throws(() => adapter.exportBackup(), /No saved/);
+  storage.getItem = () => { throw new Error('Blocked'); };
+  assert.throws(() => adapter.exportBackup(), /could not read/);
+});
+
+test('export refuses incomplete, corrupt and unsupported documents without changing them', () => {
+  const invalid = storedWork();
+  invalid.videos[0].revisionNotes[0].createdAt = 'invalid';
+  for (const raw of ['{', '{"schemaVersion":1,"clients":[]}', JSON.stringify(invalid),
+    JSON.stringify({ ...storedWork(), schemaVersion: 2 })]) {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, raw);
+    assert.throws(() => createStorage(storage).exportBackup(), /malformed|version/);
+    assert.equal(storage.getItem(STORAGE_KEY), raw);
+  }
+});

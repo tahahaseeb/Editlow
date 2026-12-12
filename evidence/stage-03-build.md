@@ -335,3 +335,19 @@ GitHub Pages [deployment run 48956896393](https://github.com/tahahaseeb/Editlow/
 The cloud network policy blocked the HTTPS tunnel to [Editlow](https://tahahaseeb.github.io/Editlow/). Chromium reported `net::ERR_TUNNEL_CONNECTION_FAILED` during initial navigation. The runner exited with code 1 before any live interactions. AC-01 through AC-05 were all **BLOCKED** (0 passed, 0 failed, 5 blocked).
 
 Live automated acceptance remains pending Windows execution. Retain the live output and exit code with the release evidence. The reviewed runner remains outside the repository at `/workspace/editlow-10f.mjs` with SHA-256 `f75335716650524b735b690cfa5dc9f5d282b35e943a0cc37b866059b2abd9bc`.
+
+## Milestone 10F COMPLETE — LIVE 5/5 PASS (2026-12-12)
+
+After the blocked cloud attempt, [run 48992020000](https://github.com/tahahaseeb/Editlow/actions/runs/48992020000) executed on GitHub-hosted Windows from `work` at `812916fcb0c5a703ca380d7d1c7c47923651299d`. The target was [Editlow](https://tahahaseeb.github.io/Editlow/) on Pages deployment `8497630046`, commit `1faa0c2ff49237d74a9fdf56c34aa84f4edbc3a0`.
+
+GitHub reported success for [job 150688533550](https://github.com/tahahaseeb/Editlow/actions/runs/48992020000/job/150688533550), including the checksum check and live step. That step required exit code 0 and the exact marker `LIVE 5/5 PASS` after AC-01 through AC-05. The cloud environment blocked raw log downloads (HTTP 403), so individual assertion logs were unavailable.
+
+## 10G-A and 10G-B — Release correction and read-only export (2026-12-12)
+
+Updated the 10F status and preserved the original blocked entry. Dashboard export reads and validates the latest saved version 1 document, then downloads its original JSON without writing to storage.
+
+Node.js v24.22.3 ran `node --test` with 43 passed, 0 failed, 0 cancelled, 0 skipped and 0 todo (575.276897 ms). The four new tests cover saved empty data, complete snapshots, unavailable storage and invalid documents.
+
+Isolated Chromium 156.0.8078.79 at a local static `/Editlow/` path downloaded an empty backup and a two-client, four-video backup with revision notes. Both files matched the stored JSON exactly. At 390 px width the Dashboard had no horizontal overflow. Failed download initialization, malformed data, missing data and denied storage reads showed errors without additional downloads. Malformed data at startup remained intact. These checks cover the local changes only. The 10F live result predates export.
+
+To verify manually, export from the Dashboard after saving fictional work. Compare the downloaded JSON with the browser’s `editlow` value, then refresh and confirm the same work remains.

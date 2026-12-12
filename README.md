@@ -2,7 +2,7 @@
 
 Editlow is a browser-based tracker for freelance video editors. It keeps client work, revision feedback and deadlines together without requiring an account or a backend.
 
-[Open Editlow](https://tahahaseeb.github.io/Editlow/). Live acceptance is blocked pending Windows execution. See the [release status](docs/release-status.md).
+[Open Editlow](https://tahahaseeb.github.io/Editlow/). Milestone 10F COMPLETE — LIVE 5/5 PASS. See the [release status](docs/release-status.md).
 
 ## Run locally on Windows
 
@@ -36,6 +36,12 @@ Editlow saves clients, videos and submitted notes in your browser’s `localStor
 The local preview and the deployed site use separate storage. Editlow does not sync records between them, across profiles or across devices.
 
 **Clearing site data can permanently remove your saved work.** Editlow has no server backup. Submit revision notes before refreshing or leaving the page because unsaved drafts are temporary.
+
+## Export a backup
+
+On the Dashboard, select **Export backup** to download a dated JSON file. It includes all saved clients, videos and revision notes from this browser profile and site, including IDs, deadlines and timestamps. Unsaved drafts are excluded.
+
+Keep the file private. It contains unencrypted text and stays on your device unless you share it. Check your downloads before clearing site data. Editlow does not yet support restoring a backup.
 
 ## Run the tests
 
