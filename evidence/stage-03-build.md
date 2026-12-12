@@ -302,3 +302,26 @@ Chromium 156.0.8078.79, 320 × 800, isolated local HTTP profile. All checks belo
 1. Create Demo Studio A with Sample Cut 1 and 2. Save a note on the first video. Enter distinct drafts on both, edit each status to Revision, then create Sample Cut 3. Both original form elements and draft values survived every update. Submitting the second draft cleared only that form. Both saved notes survived reload.
 2. In the disposable profile, start editing Sample Cut 2, then duplicate the first video's ID on the second in storage. Attempt the edit and a note submission. Both displayed errors and left the original malformed string byte-for-byte unchanged. Separate reloads with duplicate video IDs, an orphaned client reference, an invalid note timestamp and duplicate client IDs each showed a storage error, hid the editor and preserved the raw string.
 3. With three deadlines on December 12, 2026, advance a fixed Asia/Kolkata clock from 23:59 to 00:01. Dispatch a window focus event. Overdue markers changed from zero to three without a storage write.
+
+## Milestone 9 — Automated testing
+
+Starting commit `f192daa`. Added `.github/workflows/test.yml` for pushes to `main` and pull requests targeting `main`. The Ubuntu job grants read-only contents access, checks out the repository without persisting credentials, sets up Node.js 24 and runs `node --test` at the repository root. A nonzero exit fails the job. No package installation, custom secrets or deployment steps are needed.
+
+### Local verification
+
+Parsed the workflow YAML and checked the event filters, permissions, runner, action versions, Node version and test command. Confirmed the default working directory and no failure overrides. On Node.js v24.22.3 the unchanged suite exited 0 (26 model tests and 13 storage tests).
+
+```text
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 141.622919
+```
+
+### GitHub verification pending
+
+No GitHub run occurred. After an authorized push to main or pull request targeting main, check the Editlow tests run for the relevant commit in the Actions tab and record its URL and result.
