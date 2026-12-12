@@ -395,3 +395,95 @@ test('aborted save never notifies another tab', async () => {
   assert.deepEqual(messages, [1]);
   assert.equal((await adapter.snapshot()).revision, 1);
 });
+
+async function conflict() {
+  const db = memoryStorage();
+  let legacy = JSON.stringify(storedWork());
+  const storage = createStorage(db, () => legacy);
+  await storage.initialize();
+  await storage.update(doc => createClient(doc, 'Demo Studio B'));
+  legacy = JSON.stringify(storedWork());
+  await assert.rejects(storage.checkSource(), error => error.code === 'diverged');
+  const review = { ...await storage.inspect(), legacy };
+  return { db, storage, review, change: raw => { legacy = raw; } };
+}
+
+test('preservation archives both documents without rewriting main or merging records', async () => {
+  const { storage, review, change } = await conflict();
+  const id = await storage.preserve(review);
+  const { row, archives, state } = await storage.inspect();
+  assert.equal(archives.length, 1);
+  assert.equal(archives[0].current, review.row.raw);
+  assert.equal(archives[0].legacy, review.legacy);
+  assert.equal(state.id, id);
+  assert.deepEqual(row, review.row);
+  await storage.checkSource();
+  await storage.update(doc => createClient(doc, 'Demo Studio B'));
+  change(review.row.legacy);
+  await assert.rejects(storage.checkSource(), /Older Editlow/);
+  assert.deepEqual((await storage.inspect()).archives, archives);
+});
+
+test('failed archive commit retains unresolved pause, originals and previous decision', async () => {
+  const { db, storage, review } = await conflict();
+  const before = await storage.inspect();
+  db.beforeCommit = () => { throw new Error('Quota'); };
+  await assert.rejects(storage.preserve(review), /Quota/);
+  assert.deepEqual(await storage.inspect(), before);
+  await assert.rejects(storage.update(doc => doc), /Older Editlow/);
+});
+
+test('two confirmations cannot commit the same reviewed snapshots twice', async () => {
+  const { storage, review } = await conflict();
+  const outcomes = await Promise.allSettled([storage.preserve(review), storage.preserve(review)]);
+  assert.deepEqual(outcomes.map(item => item.status), ['fulfilled', 'rejected']);
+  assert.equal((await storage.inspect()).archives.length, 1);
+});
+
+test('removing the legacy key cannot clear a pause or validate an outdated review', async () => {
+  const { storage, review, change } = await conflict();
+  change(null);
+  await assert.rejects(storage.preserve(review), /changed/);
+  await assert.rejects(storage.update(doc => doc), error => error.code === 'missing');
+  assert.equal((await storage.inspect()).state.pending, review.legacy);
+});
+
+test('an old recovery page cannot accept newer IndexedDB records', async () => {
+  const { storage, review, db } = await conflict();
+  db.setItem(STORAGE_KEY, JSON.stringify(storedWork()));
+  await assert.rejects(storage.preserve(review), /changed/);
+  assert.equal((await storage.inspect()).archives.length, 0);
+});
+
+test('a late legacy change aborts before commit or reports a committed warning afterward', async () => {
+  for (const trigger of [2, 3]) {
+    const db = memoryStorage();
+    await createStorage(db, () => null).initialize();
+    let reads = 0;
+    const notifications = [];
+    const competing = JSON.stringify(storedWork());
+    const storage = createStorage(db, () => ++reads >= trigger ? competing : null,
+      result => notifications.push(result));
+    const write = storage.update(doc => createClient(doc, 'Demo Studio B'));
+    if (trigger === 2) {
+      await assert.rejects(write, /Older Editlow/);
+      assert.equal(notifications.length, 0);
+      assert.equal((await storage.snapshot()).revision, 0);
+    } else {
+      await write;
+      assert.equal(notifications[0].warning.code, 'diverged');
+      assert.equal((await storage.snapshot()).revision, 1);
+    }
+    await assert.rejects(storage.update(doc => doc), /Older Editlow/);
+  }
+});
+
+test('a transient legacy event keeps the copy and blocks saving after the key returns to baseline', async () => {
+  const db = memoryStorage();
+  const storage = createStorage(db, () => null);
+  await storage.initialize();
+  const observed = JSON.stringify(storedWork());
+  await assert.rejects(storage.checkSource(observed), /Older Editlow/);
+  await assert.rejects(storage.update(doc => doc), /Older Editlow/);
+  assert.equal((await storage.inspect()).state.pending, observed);
+});

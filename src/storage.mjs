@@ -73,16 +73,48 @@ function savedDocument(row) {
   return parse(row.raw);
 }
 
-// The original legacy bytes serve as an exact migration baseline. They are
-// private database metadata, never part of the exported version-one document.
-export function createStorage(database, readLegacy, notify = () => {}) {
-  function checkLegacy(row) {
-    const legacy = readLegacy();
-    if (legacy !== null && legacy !== row.legacy) {
-      throw new Error('Older Editlow data changed. Saving stopped. Keep both copies and close older tabs.');
-    }
+// Only valid, complete version-one documents can be downloaded as backups.
+export function describeDocument(raw) {
+  if (raw == null) return { valid: false, message: 'No document found.' };
+  try {
+    const { clients, videos } = parse(raw);
+    const notes = videos.reduce((total, video) => total + video.revisionNotes.length, 0);
+    return { valid: true, message: `Valid version 1 · ${clients.length} clients · ${videos.length} videos · ${notes} notes` };
+  } catch (error) {
+    return { valid: false, message: error.message };
   }
+}
 
+export class LegacyConflict extends Error {
+  constructor(legacy) {
+    super('Older Editlow data changed. Saving paused. Close older tabs and review both copies.');
+    this.code = legacy === null ? 'missing' : describeDocument(legacy).valid ? 'diverged' : 'invalid';
+  }
+}
+
+function baseline(row, state) {
+  if (state === undefined) return row.legacy;
+  if (!state || typeof state.id !== 'string' || typeof state.paused !== 'boolean' ||
+      !(state.baseline === null || typeof state.baseline === 'string') ||
+      !(state.pending === null || typeof state.pending === 'string')) {
+    throw new Error('Invalid recovery state. Saving paused.');
+  }
+  return state.baseline;
+}
+
+// The first observed conflicting copy stays available even if the old key
+// subsequently disappears. Never clear a pause as a side effect of a read.
+function pause(row, state, legacy) {
+  const accepted = baseline(row, state);
+  if (state?.paused) return { result: new LegacyConflict(legacy) };
+  if (legacy === accepted) return null;
+  return {
+    state: { id: crypto.randomUUID(), baseline: accepted, paused: true, pending: legacy },
+    result: new LegacyConflict(legacy),
+  };
+}
+
+export function createStorage(database, readLegacy, notify = () => {}) {
   async function initialize() {
     await database.run('readwrite', row => {
       if (row !== 'pending') {
@@ -122,28 +154,96 @@ export function createStorage(database, readLegacy, notify = () => {}) {
   }
 
   async function update(transform) {
-    const committed = await database.run('readwrite', row => {
-      const current = savedDocument(row);
-      checkLegacy(row);
-      const next = transform(current);
-      validateDocument(next);
-      const raw = JSON.stringify(next);
-      const revision = row.revision + 1;
-      const write = { raw, legacy: row.legacy, revision };
-      const data = savedDocument(write);
-      return { write, result: { data, revision } };
-    });
+    let committed;
+    let observed;
+    try {
+      committed = await database.run('readwrite', (row, state) => {
+        const current = savedDocument(row);
+        const legacy = readLegacy();
+        const blocked = pause(row, state, legacy);
+        if (blocked) return blocked;
+        const next = transform(current);
+        validateDocument(next);
+        const revision = row.revision + 1;
+        const write = { raw: JSON.stringify(next), legacy: row.legacy, revision };
+        const data = savedDocument(write);
+        return {
+          write, result: { data, revision },
+          verify() {
+            const latest = readLegacy();
+            if (latest !== legacy) {
+              observed = latest;
+              throw new LegacyConflict(latest);
+            }
+          },
+        };
+      });
+    } catch (problem) {
+      if (problem instanceof LegacyConflict) await checkSource(observed);
+      throw problem;
+    }
+    if (committed instanceof LegacyConflict) throw committed;
+    // A later legacy write cannot turn an already committed save into a failure.
+    try {
+      await checkSource();
+    } catch (error) {
+      committed.warning = error;
+    }
     notify(committed);
     return committed.data;
   }
 
-  function checkSource() {
-    return database.run('readonly', row => {
+  async function checkSource(observed) {
+    const conflict = await database.run('readwrite', (row, state) => {
       savedDocument(row);
-      checkLegacy(row);
-      return {};
+      // A queued event may be the only remaining evidence of a transient edit.
+      if (observed !== undefined) {
+        const change = pause(row, state, observed);
+        if (change) return change;
+      }
+      return pause(row, state, readLegacy()) ?? {};
     });
+    if (conflict) throw conflict;
   }
 
-  return { initialize, snapshot, update, exportBackup, checkSource };
+  function inspect() {
+    return database.run('readonly', (row, state, archives) => {
+      let error;
+      try {
+        savedDocument(row);
+        baseline(row, state);
+      } catch (problem) {
+        error = problem.message;
+      }
+      return { result: { row, state, archives, error } };
+    }, true);
+  }
+
+  async function preserve(review) {
+    const id = crypto.randomUUID();
+    await database.run('readwrite', (row, state) => {
+      savedDocument(row);
+      const legacy = readLegacy();
+      const accepted = baseline(row, state);
+      if (row.raw !== review.row.raw || row.revision !== review.row.revision ||
+          row.legacy !== review.row.legacy || state?.id !== review.state?.id ||
+          legacy !== review.legacy || (!state?.paused && legacy === accepted)) {
+        throw new Error('Copies changed or already reviewed. Reload recovery and review again.');
+      }
+      if (legacy !== null) parse(legacy);
+      return {
+        archive: {
+          id, createdAt: new Date().toISOString(), revision: row.revision,
+          current: row.raw, legacy, observed: state?.pending ?? null,
+        },
+        state: { id, baseline: legacy, paused: false, pending: null },
+        verify() {
+          if (readLegacy() !== legacy) throw new Error('Older data changed. Review again.');
+        },
+      };
+    });
+    return id;
+  }
+
+  return { initialize, snapshot, update, exportBackup, checkSource, inspect, preserve };
 }

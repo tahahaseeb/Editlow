@@ -41,7 +41,9 @@ The local preview and the deployed site use separate storage. Editlow does not s
 
 Before switching, export a backup and close all older Editlow tabs. On first use in the same profile and origin, Editlow validates the existing `localStorage` document and copies it into IndexedDB. It leaves the original unchanged. The original does **not** receive subsequent edits. If IndexedDB is unavailable or the migration fails, Editlow stops saving. Do not clear either store to resolve a storage error.
 
-If an older tab changes the legacy copy, Editlow blocks new saves when it detects the difference. Keep both copies and export the IndexedDB data from the Dashboard. The two versions cannot be merged automatically. Deleting just the database can make the old copy look like a first installation.
+When Editlow detects that an older tab changed the legacy copy, it pauses saving. Closing the older tab alone does not resolve the difference. Use **Review saved copies** or open [recovery.html](recovery.html) on the same site to inspect and download both versions separately. Keep the files private. If any work is unaccounted for, remain read-only.
+
+Only after review, you can archive both copies and keep working in IndexedDB. This never imports legacy edits or replaces either original. See the [recovery procedure](docs/storage-recovery.md). Deleting just the database can make the old copy look like a first installation.
 
 ## Working in multiple tabs
 

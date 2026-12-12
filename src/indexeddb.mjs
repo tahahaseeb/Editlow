@@ -1,6 +1,8 @@
-// A new database starts with an explicit marker. A missing row in an existing
-// store must never be mistaken for permission to re-import an old snapshot.
-export function openDatabase(factory = globalThis.indexedDB) {
+const STATE = 'recovery-state';
+const archiveRange = () => IDBKeyRange.bound('recovery:', 'recovery;', false, true);
+
+// Inspection must never create a database, object store or migration marker.
+export function openDatabase(factory = globalThis.indexedDB, { existingOnly = false } = {}) {
   return new Promise((resolve, reject) => {
     if (!factory) throw new Error('IndexedDB is unavailable. Saving is disabled.');
     const request = factory.open('editlow', 1);
@@ -11,7 +13,11 @@ export function openDatabase(factory = globalThis.indexedDB) {
     };
     request.onerror = () => reject(request.error);
     request.onupgradeneeded = () => {
-      if (blocked) return request.transaction.abort();
+      if (existingOnly || blocked) {
+        request.transaction.abort();
+        reject(new Error('No existing Editlow database.'));
+        return;
+      }
       request.result.createObjectStore('documents').add('pending', 'main');
     };
     request.onsuccess = () => {
@@ -19,14 +25,14 @@ export function openDatabase(factory = globalThis.indexedDB) {
       if (blocked) return db.close();
       db.onversionchange = () => db.close();
       resolve({
-        run: (mode, operation) => transact(db, mode, operation),
+        run: (mode, operation, archives = false) => transact(db, mode, operation, archives),
         close: () => db.close(),
       });
     };
   });
 }
 
-function transact(db, mode, operation) {
+function transact(db, mode, operation, archives) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('documents', mode);
     const store = tx.objectStore('documents');
@@ -37,36 +43,43 @@ function transact(db, mode, operation) {
       'Editlow transaction aborted. No changes saved. ' + (tx.error?.name ?? '')
     ));
 
-    // Keep every request in the same transaction. Awaiting unrelated promises
-    // here could allow automatic commitment before verification.
-    const read = store.get('main');
-    read.onsuccess = () => {
-      try {
-        const change = operation(read.result);
-        result = change.result;
-        if (!change.write) return;
-        const write = store.put(change.write, 'main');
-        write.onsuccess = () => {
-          const verify = store.get('main');
-          verify.onsuccess = () => {
-            const actual = verify.result;
-            const expected = change.write;
-            try {
-              if (actual?.raw !== expected.raw || actual.legacy !== expected.legacy ||
-                  actual.revision !== expected.revision) {
-                throw new Error('Saved data verification failed. No changes saved.');
-              }
-              change.verify?.(actual);
-            } catch (problem) {
-              failure = problem;
-              tx.abort();
-            }
-          };
-        };
-      } catch (problem) {
-        failure = problem;
-        tx.abort();
+    // Run callbacks synchronously while the transaction is active. A failed
+    // request aborts by default. Explicitly abort on validation exceptions too.
+    function guarded(callback) {
+      return () => {
+        try {
+          callback();
+        } catch (problem) {
+          failure = problem;
+          tx.abort();
+        }
+      };
+    }
+
+    const main = store.get('main');
+    const state = store.get(STATE);
+    const history = archives ? store.getAll(archiveRange()) : null;
+    (history ?? state).onsuccess = guarded(() => {
+      const change = operation(main.result, state.result, history?.result);
+      result = change.result;
+      const writes = [];
+      if (change.write) writes.push(['main', change.write]);
+      if (change.archive) writes.push(['recovery:' + change.archive.id, change.archive]);
+      if (change.state) writes.push([STATE, change.state]);
+      for (const [key, value] of writes) {
+        if (key.startsWith('recovery:')) store.add(value, key);
+        else store.put(value, key);
       }
-    };
+      // Verify every changed key before allowing the whole transaction to commit.
+      for (const [key, value] of writes) {
+        const verify = store.get(key);
+        verify.onsuccess = guarded(() => {
+          if (JSON.stringify(verify.result) !== JSON.stringify(value)) {
+            throw new Error('Saved data verification failed. No changes saved.');
+          }
+          if (key === 'main' || key === STATE) change.verify?.(verify.result);
+        });
+      }
+    });
   });
 }

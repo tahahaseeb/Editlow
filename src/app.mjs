@@ -1,13 +1,31 @@
 import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameIfCurrent, createVideo, editIfCurrent, EditConflict, videoStatuses, videosForClient } from './model.mjs';
 import { openDatabase } from './indexeddb.mjs';
-import { createStorage, STORAGE_KEY } from './storage.mjs';
+import { createStorage, STORAGE_KEY, LegacyConflict } from './storage.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
 const storageError = document.querySelector('[data-storage-error]');
 const emptyState = document.querySelector('[data-empty]');
 const readyState = document.querySelector('[data-ready]');
 
-storageStatus.hidden = true;
+const recoveryLink = document.createElement('a');
+recoveryLink.href = 'recovery.html';
+recoveryLink.target = '_blank';
+recoveryLink.rel = 'noopener';
+recoveryLink.textContent = 'Review saved copies';
+let paused = true;
+
+function setPause(problem, saved = false) {
+  paused = Boolean(problem);
+  storageStatus.hidden = !paused;
+  storageStatus.textContent = paused ? (saved ? 'Saved. ' : '') + 'Editing paused. ' : '';
+  if (paused) storageStatus.append(recoveryLink);
+  storageError.textContent = problem?.message ?? '';
+  for (const button of document.querySelectorAll('form [type="submit"]')) {
+    button.disabled = paused;
+  }
+}
+
+storageStatus.textContent = 'Checking saved data…';
 
 try {
   const database = await openDatabase();
@@ -34,6 +52,7 @@ try {
     }
     try {
       display(committed);
+      if (committed.warning) setPause(committed.warning, true);
     } catch (error) {
       storageError.textContent = 'Saved. ' + error.message;
     }
@@ -53,18 +72,26 @@ try {
     if (render === renderDashboard) setupBackupExport(browserStorage);
   }
 
-  async function refresh() {
+  let refreshId = 0;
+  async function refresh(observed) {
+    const id = ++refreshId;
     try {
-      display(await browserStorage.snapshot());
+      if (observed !== undefined) await browserStorage.checkSource(observed);
+      const snapshot = await browserStorage.snapshot();
+      if (id !== refreshId) return;
+      display(snapshot);
       await browserStorage.checkSource();
-      storageError.textContent = '';
+      if (id === refreshId) setPause(null);
     } catch (error) {
-      storageError.textContent = error.message;
+      if (id === refreshId) setPause(error);
     }
   }
-  if (channel) channel.onmessage = refresh;
+  if (channel) channel.onmessage = () => refresh();
   window.addEventListener('storage', event => {
-    if (event.key === STORAGE_KEY || event.key === null) refresh();
+    if (event.storageArea === localStorage && (event.key === STORAGE_KEY || event.key === null)) {
+      setPause(new Error('Checking a change from another tab.'));
+      refresh(event.newValue);
+    }
   });
   window.addEventListener('pageshow', event => {
     if (event.persisted) refresh();
@@ -72,11 +99,11 @@ try {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refresh();
   });
-  window.addEventListener('focus', refresh);
+  window.addEventListener('focus', () => refresh());
   // Catch commits made between the initial read and listener registration.
   await refresh();
 } catch (error) {
-  storageError.textContent = error.message;
+  setPause(error);
 }
 
 function setupBackupExport(storage) {
@@ -168,15 +195,17 @@ function showListState(records) {
 function protectForm(form, save, loadLatest) {
   const error = form.querySelector('[role="alert"]');
   const submit = form.querySelector('[type="submit"]');
+  submit.disabled = paused;
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (form.inert || submit.disabled) return;
+    if (paused || form.inert || submit.disabled) return;
     form.inert = true;
     error.textContent = '';
     try {
       await save();
     } catch (problem) {
       error.textContent = problem.message;
+      if (problem instanceof LegacyConflict) setPause(problem);
       if (problem instanceof EditConflict) {
         const latest = problem.latest;
         const values = latest.name ?? [latest.title, latest.status, latest.deadline || 'No deadline'].join(' · ');
