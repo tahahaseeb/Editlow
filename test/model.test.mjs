@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, renameClient, createVideo, videosForClient } from '../src/model.mjs';
+import { createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 function emptyData() {
@@ -96,4 +96,63 @@ test('a new video survives reload with its ID, client and deadline', () => {
   const loaded = createStorage(storage).load();
   assert.deepEqual(loaded, created);
   assert.equal(loaded.videos[0].deadline, '2028-02-29');
+});
+
+function videoData() {
+  const data = createClient(createClient(emptyData(), 'Demo Studio A'), 'Demo Studio B');
+  const [a, b] = data.clients;
+  return createVideo(createVideo(data, a.id, 'Sample Cut 1'), b.id, 'Sample Cut 2');
+}
+
+test('editing trims titles and preserves identity, client and other videos', () => {
+  const data = videoData();
+  const [first, second] = data.videos;
+  const edited = editVideo(data, first.id, {
+    ...second, title: ' Sample Cut 3 ', deadline: '2028-02-29',
+  });
+  assert.deepEqual(edited.videos, [
+    { ...first, title: 'Sample Cut 3', deadline: '2028-02-29' }, second,
+  ]);
+  assert.equal(first.title, 'Sample Cut 1');
+  assert.equal(first.deadline, null);
+});
+
+test('editing accepts all four statuses and can clear a deadline', () => {
+  let data = videoData();
+  const [first] = data.videos;
+  for (const status of ['Editing', 'Revision', 'Done', 'Pending']) {
+    const deadline = status === 'Pending' ? null : '2028-02-29';
+    data = editVideo(data, first.id, { title: first.title, status, deadline });
+    assert.deepEqual(data.videos[0], { ...first, status, deadline });
+  }
+});
+
+test('invalid edits and unknown IDs leave the document unchanged', () => {
+  const data = videoData();
+  const original = structuredClone(data);
+  const [video] = data.videos;
+  for (const title of [undefined, '', '   ']) {
+    assert.throws(() => editVideo(data, video.id, { ...video, title }), /video title/);
+  }
+  for (const status of [undefined, '', 'Unknown']) {
+    assert.throws(() => editVideo(data, video.id, { ...video, status }), /status/);
+  }
+  assert.throws(() => editVideo(data, video.id, { ...video, deadline: '2027-02-29' }), /deadline/);
+  assert.throws(() => editVideo(data, 'missing', video), /Video not found/);
+  assert.deepEqual(data, original);
+});
+
+test('edited video survives storage reload without duplication', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const adapter = createStorage(storage);
+  const data = videoData();
+  adapter.save(data);
+  const [first, second] = data.videos;
+  const fields = { title: 'Sample Cut 4', status: 'Revision', deadline: '2028-02-29' };
+  adapter.save(editVideo(adapter.load(), first.id, fields));
+  assert.deepEqual(createStorage(storage).load().videos, [{ ...first, ...fields }, second]);
 });

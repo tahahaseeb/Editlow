@@ -27,12 +27,17 @@ export function videosForClient(data, clientId) {
   return data.videos.filter(video => video.clientId === clientId);
 }
 
-export function createVideo(data, clientId, title, deadline = null) {
+export const videoStatuses = ['Pending', 'Editing', 'Revision', 'Done'];
+
+function videoFields(data, clientId, title, status, deadline) {
   if (!data.clients.some(client => client.id === clientId)) {
     throw new Error('Client not found.');
   }
   if (typeof title !== 'string' || !title.trim()) {
     throw new Error('Enter a video title.');
+  }
+  if (!videoStatuses.includes(status)) {
+    throw new Error('Choose a valid video status.');
   }
   if (deadline !== null) {
     const date = new Date(deadline);
@@ -41,13 +46,26 @@ export function createVideo(data, clientId, title, deadline = null) {
       throw new Error('Enter a valid deadline.');
     }
   }
+  return { title: title.trim(), status, deadline };
+}
+
+export function createVideo(data, clientId, title, deadline = null) {
   const video = {
+    ...videoFields(data, clientId, title, 'Pending', deadline),
     id: crypto.randomUUID(),
     clientId,
-    title: title.trim(),
-    status: 'Pending',
-    deadline,
     revisionNotes: [],
   };
   return { ...data, videos: [...data.videos, video] };
+}
+
+export function editVideo(data, id, { title, status, deadline }) {
+  const index = data.videos.findIndex(video => video.id === id);
+  if (index === -1) throw new Error('Video not found.');
+
+  const original = data.videos[index];
+  const fields = videoFields(data, original.clientId, title, status, deadline);
+  const videos = [...data.videos];
+  videos[index] = { ...original, ...fields };
+  return { ...data, videos };
 }

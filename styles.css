@@ -129,7 +129,7 @@ main p {
   overflow-wrap: anywhere;
 }
 
-.client-controls input, button {
+.client-controls input, .client-controls select, button {
   font: inherit;
   color: #164633;
   border: 1px solid #658071;
@@ -170,7 +170,7 @@ main > a + h1 {
   align-items: end;
 }
 
-#video-form label {
+#video-form label:not([hidden]) {
   display: grid;
   gap: 0.5rem;
   flex: 1 1 12rem;

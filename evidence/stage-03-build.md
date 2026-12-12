@@ -146,3 +146,22 @@ Node.js 24.22.3 passed all 17 tests with `node --test`, including five new video
 3. Submit only spaces as the title. Confirm a visible error and an empty list.
 4. Add ` Sample Cut 1 ` without a deadline. Reload and check for Sample Cut 1, Pending and No deadline.
 5. Select **All clients**, open Demo Studio B and confirm its list is empty. Add Sample Cut 2 with a deadline of 2028-02-29. Reload and verify only Sample Cut 2 appears with Pending and the date. Return to Demo Studio A and verify only Sample Cut 1 appears.
+
+## Milestone 5 — Edit an Existing Video
+
+### Scope and implementation
+
+Verified the clean workspace at milestone 4 commit `67944a9` before implementation. Each video row now has an Edit Video button. The existing creation form loads the saved title, status and optional deadline. Save changes updates the selected record through the existing storage adapter. Cancel discards the draft. The milestone request explicitly preserves the client relationship, so the editor keeps the original client ID and video ID.
+
+### Verification results
+
+- Node.js 24.22.3, `node --test`: 21 passed, 0 failed, 0 cancelled, 0 skipped, 0 todo. Four new tests cover identity and client preservation, all four statuses, clearing deadlines, invalid input, missing videos and persistence without duplication.
+- Chromium over local HTTP at 320 pixels wide passed creation, prefilled editing, whitespace rejection, cancellation, title trimming, status and deadline changes, reload, and clearing a deadline. A simulated failed write showed an error and kept the draft and previous saved data.
+
+### Verify by hand in the browser
+
+1. Run `python3 -m http.server 8015 --bind 127.0.0.1` in the project root. Open `http://127.0.0.1:8015/clients.html` in a fresh browser profile.
+2. Create and open Demo Studio A. Add Sample Cut 1. Note its id and clientId in the editlow localStorage document.
+3. Choose **Edit Video**. Check the current title and Pending status. Try saving spaces as the title, verify the error, then cancel and confirm the row is unchanged.
+4. Edit again. Set the title to Sample Cut 2, status to Revision and deadline to 2028-02-29. Save and refresh. Verify one updated row and unchanged IDs.
+5. Edit again, clear the date and choose Done. Save and refresh. Verify “Done · No deadline”.

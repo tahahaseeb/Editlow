@@ -1,4 +1,4 @@
-import { createClient, renameClient, createVideo, videosForClient } from './model.mjs';
+import { createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
 import { createStorage } from './storage.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
@@ -93,8 +93,27 @@ function setupVideos(form, storage, data) {
   if (!client) throw new Error('Client not found. Choose a client from All clients.');
 
   document.querySelector('h1').textContent = client.name + ' videos';
-  const { title, deadline } = form.elements;
+  const { title, status, deadline } = form.elements;
+  const submit = form.querySelector('[type="submit"]');
+  const cancel = form.querySelector('[type="button"]');
+  let editingId = null;
+  for (const value of videoStatuses) status.add(new Option(value, value));
   const error = form.querySelector('[role="alert"]');
+
+  function setEditor(video) {
+    editingId = video?.id ?? null;
+    title.value = video?.title ?? '';
+    deadline.value = video?.deadline ?? '';
+    status.value = video?.status ?? 'Pending';
+    status.disabled = !video;
+    status.closest('label').hidden = !video;
+    submit.textContent = video ? 'Save changes' : 'Add video';
+    cancel.hidden = !video;
+    error.textContent = '';
+    title.focus();
+  }
+
+  cancel.addEventListener('click', () => setEditor(null));
 
   function render(current) {
     const videos = videosForClient(current, clientId);
@@ -106,7 +125,11 @@ function setupVideos(form, storage, data) {
       name.textContent = video.title;
       const details = document.createElement('small');
       details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
-      row.append(name, details);
+      const edit = document.createElement('button');
+      edit.textContent = 'Edit Video';
+      edit.setAttribute('aria-label', 'Edit Video: ' + video.title);
+      edit.addEventListener('click', () => setEditor(video));
+      row.append(name, details, edit);
       readyState.append(row);
     }
   }
@@ -114,15 +137,18 @@ function setupVideos(form, storage, data) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     try {
-      const next = createVideo(storage.load(), clientId, title.value, deadline.value || null);
+      const current = storage.load();
+      const due = deadline.value || null;
+      const next = editingId === null
+        ? createVideo(current, clientId, title.value, due)
+        : editVideo(current, editingId, { title: title.value, status: status.value, deadline: due });
       storage.save(next);
       render(next);
-      form.reset();
-      error.textContent = '';
+      setEditor(null);
     } catch (problem) {
       error.textContent = problem.message;
+      title.focus();
     }
-    title.focus();
   });
 
   render(data);

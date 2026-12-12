@@ -29,10 +29,14 @@
         <label>Video title
           <input name="title" required aria-describedby="video-error">
         </label>
+        <label hidden>Status
+          <select name="status" required disabled></select>
+        </label>
         <label>Deadline (optional)
           <input name="deadline" type="date" max="9999-12-31">
         </label>
         <button type="submit">Add video</button>
+        <button type="button" hidden>Cancel</button>
       </div>
       <p id="video-error" role="alert"></p>
     </form>
