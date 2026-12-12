@@ -1,4 +1,4 @@
-import { createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
+import { addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
 import { createStorage } from './storage.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
@@ -129,7 +129,7 @@ function setupVideos(form, storage, data) {
       edit.textContent = 'Edit Video';
       edit.setAttribute('aria-label', 'Edit Video: ' + video.title);
       edit.addEventListener('click', () => setEditor(video));
-      row.append(name, details, edit);
+      row.append(name, details, edit, revisionPanel(video, storage));
       readyState.append(row);
     }
   }
@@ -153,4 +153,52 @@ function setupVideos(form, storage, data) {
 
   render(data);
   form.hidden = false;
+}
+
+function revisionPanel(video, storage) {
+  const template = document.querySelector('#revision-panel');
+  const panel = template.content.firstElementChild.cloneNode(true);
+  const form = panel.querySelector('form');
+  const input = form.querySelector('textarea');
+  const error = form.querySelector('[role="alert"]');
+  const history = panel.querySelector('ol');
+  const empty = panel.querySelector('[data-no-notes]');
+  panel.querySelector('summary').setAttribute('aria-label', 'Revision notes: ' + video.title);
+
+  function renderNotes(notes) {
+    empty.hidden = notes.length > 0;
+    history.replaceChildren();
+    for (const note of newestNotes(notes)) {
+      const item = document.createElement('li');
+      const time = document.createElement('time');
+      time.dateTime = note.createdAt;
+      time.textContent = new Date(note.createdAt).toLocaleString();
+      const feedback = document.createElement('p');
+      feedback.textContent = note.text;
+      item.append(time, feedback);
+      history.append(item);
+    }
+  }
+
+  if (!Array.isArray(video.revisionNotes)) {
+    panel.textContent = 'Cannot read this video’s revision history.';
+    panel.open = true;
+    return panel;
+  }
+  panel.open = video.revisionNotes.length > 0;
+  renderNotes(video.revisionNotes);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      const next = addRevisionNote(storage.load(), video.id, input.value, new Date());
+      storage.save(next);
+      renderNotes(next.videos.find(record => record.id === video.id).revisionNotes);
+      form.reset();
+      error.textContent = '';
+    } catch (problem) {
+      error.textContent = problem.message;
+    }
+    input.focus();
+  });
+  return panel;
 }

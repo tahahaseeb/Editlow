@@ -69,3 +69,22 @@ export function editVideo(data, id, { title, status, deadline }) {
   videos[index] = { ...original, ...fields };
   return { ...data, videos };
 }
+
+export function addRevisionNote(data, videoId, text, now) {
+  const video = data.videos.find(record => record.id === videoId);
+  if (!video) throw new Error('Video not found.');
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error('Enter a revision note.');
+  }
+  if (!Array.isArray(video.revisionNotes)) {
+    throw new Error('Cannot read this video’s revision history.');
+  }
+
+  const note = { id: crypto.randomUUID(), text: text.trim(), createdAt: now.toISOString() };
+  const updated = { ...video, revisionNotes: [...video.revisionNotes, note] };
+  return { ...data, videos: data.videos.map(record => record === video ? updated : record) };
+}
+
+export function newestNotes(notes) {
+  return notes.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}

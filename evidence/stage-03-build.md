@@ -165,3 +165,37 @@ Verified the clean workspace at milestone 4 commit `67944a9` before implementati
 3. Choose **Edit Video**. Check the current title and Pending status. Try saving spaces as the title, verify the error, then cancel and confirm the row is unchanged.
 4. Edit again. Set the title to Sample Cut 2, status to Revision and deadline to 2028-02-29. Save and refresh. Verify one updated row and unchanged IDs.
 5. Edit again, clear the date and choose Done. Save and refresh. Verify “Done · No deadline”.
+
+## Milestone 6 — Add Revision Notes
+
+### Implementation
+
+Started from clean commit `6fb4fc3`. Each video has a separate revision form and newest-first history. The model trims feedback and assigns a UUID and UTC ISO creation time. The existing storage adapter saves the updated video before the form clears. The browser displays local timestamps and uses textContent for feedback. No schema changes.
+
+### Verification results
+
+Node.js v24.22.3, `node --test`, exit 0. All 21 existing tests and five new tests passed. New tests cover blank feedback and missing videos, trimming and UTC timestamps, isolation, IDs and ordering, video edits, reloads and failed writes.
+
+```text
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 136.796409
+```
+
+Chromium 156.0.8078.79 over local HTTP, 320 × 800, en-US, Asia/Kolkata. All checks passed.
+
+- Empty and whitespace-only notes showed an error without saving. Three padded notes produced trimmed text, distinct IDs and distinct UTC timestamps. After reload, the local times on December 12, 2026 appeared in order 11:44:19 AM, 11:44:18 AM, 11:44:17 AM.
+- Markup appeared literally. Sample Cut 2 stayed empty. Changing Sample Cut 1 to Editing and reloading preserved all three notes including IDs and timestamps.
+- A simulated localStorage write failure displayed an error and retained the draft in the form. All three saved notes remained intact after refresh. No horizontal overflow at 320 pixels.
+
+### Verify by hand
+
+1. Run `python3 -m http.server 8016 --bind 127.0.0.1`. In a fresh browser profile open `http://127.0.0.1:8016/clients.html`. Create and open Demo Studio A. Add Sample Cut 1 and Sample Cut 2.
+2. Expand Revision notes on Sample Cut 1. Try submitting an empty note and then spaces. Confirm the error and empty history.
+3. Add “Trim the sample intro by two seconds.”, “Check <b>titles</b>.” and “Shorten the outro.” a second apart. Refresh. Verify literal text and local timestamps, newest first.
+4. Check that Sample Cut 2 has no notes. Edit Sample Cut 1 to Editing, save and refresh. Verify its three notes remain.

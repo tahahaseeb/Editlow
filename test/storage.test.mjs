@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createStorage, STORAGE_KEY } from '../src/storage.mjs';
+import { addRevisionNote, createClient, createVideo } from '../src/model.mjs';
 
 function memoryStorage() {
   const entries = new Map();
@@ -105,4 +106,20 @@ test('failed reads throw before any write', () => {
   storage.getItem = () => { throw new Error('Storage is blocked'); };
   storage.setItem = () => assert.fail('A failed read should not write');
   assert.throws(() => createStorage(storage).load({ initialize: true }), /could not read/);
+});
+
+test('revision notes survive reload and a failed subsequent write', () => {
+  const storage = memoryStorage();
+  const adapter = createStorage(storage);
+  const data = createClient(adapter.load(), 'Demo Studio A');
+  const created = createVideo(data, data.clients[0].id, 'Sample Cut 1');
+  const { id } = created.videos[0];
+  const saved = addRevisionNote(created, id, 'Trim the intro.', new Date(1000));
+  adapter.save(saved);
+  const reloaded = createStorage(storage).load();
+  assert.deepEqual(reloaded, saved);
+  const next = addRevisionNote(reloaded, id, 'Shorten the outro.', new Date(2000));
+  storage.setItem = () => { throw new Error('Quota exceeded'); };
+  assert.throws(() => adapter.save(next), /could not save/);
+  assert.deepEqual(createStorage(storage).load(), saved);
 });

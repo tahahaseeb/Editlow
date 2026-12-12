@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
+import { addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 function emptyData() {
@@ -155,4 +155,50 @@ test('edited video survives storage reload without duplication', () => {
   const fields = { title: 'Sample Cut 4', status: 'Revision', deadline: '2028-02-29' };
   adapter.save(editVideo(adapter.load(), first.id, fields));
   assert.deepEqual(createStorage(storage).load().videos, [{ ...first, ...fields }, second]);
+});
+
+const noteTime = new Date('2026-12-12T10:00:00+05:30');
+
+test('revision notes reject blank feedback and missing videos without mutation', () => {
+  const data = videoData();
+  const [video] = data.videos;
+  for (const text of [undefined, null, '', '   \n\t']) {
+    assert.throws(() => addRevisionNote(data, video.id, text, noteTime), /Enter a revision note/);
+  }
+  assert.throws(() => addRevisionNote(data, 'missing', 'Trim the intro.', noteTime), /Video not found/);
+  assert.deepEqual(video.revisionNotes, []);
+});
+
+test('revision notes trim text, record UTC and preserve video fields and isolation', () => {
+  const data = videoData();
+  const [video, other] = data.videos;
+  const next = addRevisionNote(data, video.id, '  Trim the sample intro by two seconds.  ', noteTime);
+  const [note] = next.videos[0].revisionNotes;
+  assert.match(note.id, /\S/);
+  assert.equal(note.text, 'Trim the sample intro by two seconds.');
+  assert.equal(note.createdAt, '2026-12-12T04:30:00.000Z');
+  assert.deepEqual(video.revisionNotes, []);
+  assert.deepEqual(next.videos, [{ ...video, revisionNotes: [note] }, other]);
+});
+
+test('three distinct note IDs sort newest first without changing stored order', () => {
+  let data = videoData();
+  const { id } = data.videos[0];
+  for (const seconds of [2, 1, 3]) {
+    data = addRevisionNote(data, id, 'Trim the intro.', new Date(seconds * 1000));
+  }
+  const notes = data.videos[0].revisionNotes;
+  const original = structuredClone(notes);
+  assert.equal(new Set(notes.map(note => note.id)).size, 3);
+  assert.deepEqual(newestNotes(notes), [original[2], original[0], original[1]]);
+  assert.deepEqual(notes, original);
+});
+
+test('editing a video preserves revision text, timestamp and ID', () => {
+  const data = videoData();
+  const { id } = data.videos[0];
+  const noted = addRevisionNote(data, id, 'Trim the intro.', noteTime);
+  const expected = structuredClone(noted.videos[0].revisionNotes);
+  const edited = editVideo(noted, id, { title: 'Sample Cut 3', status: 'Done', deadline: null });
+  assert.deepEqual(edited.videos[0].revisionNotes, expected);
 });
