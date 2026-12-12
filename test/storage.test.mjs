@@ -123,3 +123,64 @@ test('revision notes survive reload and a failed subsequent write', () => {
   assert.throws(() => adapter.save(next), /could not save/);
   assert.deepEqual(createStorage(storage).load(), saved);
 });
+
+function storedWork() {
+  const data = createClient({ schemaVersion: 1, clients: [], videos: [] }, 'Demo Studio A');
+  const first = createVideo(data, data.clients[0].id, 'Sample Cut 1');
+  const both = createVideo(first, data.clients[0].id, 'Sample Cut 2');
+  return addRevisionNote(both, first.videos[0].id, 'Trim the intro.', new Date(1000));
+}
+
+// Check both directions: corrupt storage must block even a valid replacement,
+// and an invalid candidate must never replace a healthy document.
+function verifyRejected(corrupt) {
+  const valid = storedWork();
+  const invalid = structuredClone(valid);
+  corrupt(invalid);
+  const storage = memoryStorage();
+  const adapter = createStorage(storage);
+  const raw = JSON.stringify(invalid, null, 2);
+  storage.setItem(STORAGE_KEY, raw);
+  assert.throws(() => adapter.load({ initialize: true }), /malformed|valid deadline/);
+  assert.throws(() => adapter.save(valid), /malformed|valid deadline/);
+  assert.equal(storage.getItem(STORAGE_KEY), raw);
+  storage.setItem(STORAGE_KEY, JSON.stringify(valid));
+  assert.throws(() => adapter.save(invalid), /malformed|valid deadline/);
+  assert.deepEqual(adapter.load(), valid);
+}
+
+test('duplicate client, video and cross-video note IDs block reads and writes', () => {
+  verifyRejected(data => data.clients.push({ ...data.clients[0], name: 'Demo Studio B' }));
+  verifyRejected(data => { data.videos[1].id = data.videos[0].id; });
+  verifyRejected(data => { data.videos[1].revisionNotes = data.videos[0].revisionNotes; });
+});
+
+test('malformed clients and orphaned videos cannot replace saved work', () => {
+  for (const client of [null, {}, { id: 1, name: 'Demo Studio A' }]) {
+    verifyRejected(data => data.clients.push(client));
+  }
+  for (const name of ['', ' ', ' Demo Studio A', 4]) {
+    verifyRejected(data => { data.clients[0].name = name; });
+  }
+  verifyRejected(data => { data.videos[0].clientId = 'missing'; });
+});
+
+test('invalid video records, status, dates and note collections are preserved', () => {
+  verifyRejected(data => data.videos.push(null));
+  for (const fields of [
+    { id: '' }, { title: ' ' }, { title: 3 }, { status: 'Unknown' },
+    { deadline: '2027-02-29' }, { deadline: undefined }, { revisionNotes: {} },
+  ]) {
+    verifyRejected(data => Object.assign(data.videos[0], fields));
+  }
+});
+
+test('malformed revision notes and invalid UTC timestamps block writes', () => {
+  verifyRejected(data => data.videos[0].revisionNotes.push(null));
+  for (const fields of [
+    { id: ' ' }, { text: '' }, { text: ' untrimmed' }, { createdAt: null },
+    { createdAt: '2027-02-29T00:00:00Z' }, { createdAt: '2027-01-01T10:00:00' },
+  ]) {
+    verifyRejected(data => Object.assign(data.videos[0].revisionNotes[0], fields));
+  }
+});

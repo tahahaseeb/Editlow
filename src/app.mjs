@@ -23,8 +23,7 @@ try {
   } else {
     const render = readyState.matches('.deadline-list') ? renderDeadlines : renderDashboard;
     render(data);
-    window.addEventListener('pageshow', event => {
-      if (!event.persisted) return;
+    function refresh() {
       try {
         render(browserStorage.load());
       } catch (error) {
@@ -32,7 +31,16 @@ try {
         emptyState.hidden = true;
         storageError.textContent = error.message;
       }
+    }
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) refresh();
     });
+    if (render === renderDeadlines) {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refresh();
+      });
+      window.addEventListener('focus', refresh);
+    }
   }
 } catch (error) {
   storageError.textContent = error.message;
@@ -172,22 +180,36 @@ function setupVideos(form, storage, data) {
 
   cancel.addEventListener('click', () => setEditor(null));
 
+  // Keep each video’s form mounted so edits cannot discard unsaved feedback.
+  const rows = new Map();
   function render(current) {
     const videos = videosForClient(current, clientId);
     showListState(videos);
-    readyState.replaceChildren();
+    const activeIds = new Set(videos.map(video => video.id));
+    for (const [id, row] of rows) {
+      if (!activeIds.has(id)) {
+        row.element.remove();
+        rows.delete(id);
+      }
+    }
     for (const video of videos) {
-      const row = document.createElement('li');
-      const name = document.createElement('span');
+      if (!rows.has(video.id)) {
+        const element = document.createElement('li');
+        const name = document.createElement('span');
+        const details = document.createElement('small');
+        const edit = document.createElement('button');
+        edit.textContent = 'Edit Video';
+        const notes = revisionPanel(video, storage);
+        element.append(name, details, edit, notes.panel);
+        readyState.append(element);
+        rows.set(video.id, { element, name, details, edit, notes });
+      }
+      const { name, details, edit, notes } = rows.get(video.id);
       name.textContent = video.title;
-      const details = document.createElement('small');
       details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
-      const edit = document.createElement('button');
-      edit.textContent = 'Edit Video';
       edit.setAttribute('aria-label', 'Edit Video: ' + video.title);
-      edit.addEventListener('click', () => setEditor(video));
-      row.append(name, details, edit, revisionPanel(video, storage));
-      readyState.append(row);
+      edit.onclick = () => setEditor(video);
+      notes.update(video);
     }
   }
 
@@ -225,9 +247,17 @@ function revisionPanel(video, storage) {
   const error = form.querySelector('[role="alert"]');
   const history = panel.querySelector('ol');
   const empty = panel.querySelector('[data-no-notes]');
-  panel.querySelector('summary').setAttribute('aria-label', 'Revision notes: ' + video.title);
+  let displayedNotes;
+
+  function update(current) {
+    panel.querySelector('summary').setAttribute('aria-label', 'Revision notes: ' + current.title);
+    renderNotes(current.revisionNotes);
+  }
 
   function renderNotes(notes) {
+    const snapshot = JSON.stringify(notes);
+    if (snapshot === displayedNotes) return;
+    displayedNotes = snapshot;
     empty.hidden = notes.length > 0;
     history.replaceChildren();
     for (const note of newestNotes(notes)) {
@@ -242,13 +272,7 @@ function revisionPanel(video, storage) {
     }
   }
 
-  if (!Array.isArray(video.revisionNotes)) {
-    panel.textContent = 'Cannot read this video’s revision history.';
-    panel.open = true;
-    return panel;
-  }
   panel.open = video.revisionNotes.length > 0;
-  renderNotes(video.revisionNotes);
   form.addEventListener('submit', event => {
     event.preventDefault();
     try {
@@ -262,5 +286,5 @@ function revisionPanel(video, storage) {
     }
     input.focus();
   });
-  return panel;
+  return { panel, update };
 }

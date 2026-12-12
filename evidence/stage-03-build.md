@@ -272,3 +272,33 @@ Each run showed exactly two dated open videos, yesterday before tomorrow. Today 
 2. Create Sample Cut 1 through 4 in order, alternating Demo Studio A and B. Assign Pending tomorrow, Editing yesterday, Revision undated and Done two days ago respectively.
 3. Expect only Cut 2 (Overdue) then Cut 1. Give Cut 3 today’s date. It should appear between them without an overdue marker.
 4. Press Enter on Cut 2, change its date to tomorrow and save. Go back and reload. Expect Cut 3, Cut 1, Cut 2. Mark Cut 3 Done and clear both remaining open deadlines. Confirm the empty state.
+
+## Phase 1 — Pre-release stabilization
+
+Starting commit `655989fed55fd65c4fbf262cfc5b085c265fbdf7`. No schema changes.
+
+- AUD-01. The storage adapter checks nested records, unique IDs within each record type (including note IDs across videos), client references, dates and timestamps on load and before saving. Invalid data blocks updates without repair or replacement. Model updates also reject ambiguous targets.
+- AUD-02. Video rows reuse revision forms by video ID. Drafts stay in the current page during video edits and creation. They are not persisted across reloads.
+- AUD-03. **Approved MVP scope decision:** A video’s client is fixed at creation. Reassignment in the original Stage 2 plan is deferred. This is an explicit departure from that roadmap item.
+- AUD-06. The deadline list recalculates on focus or return to visibility without a timer. A continuously focused page still needs a refresh or focus change after midnight.
+
+### Verification
+
+Node.js 24.22.3, `node --test`, exit 0. All 34 existing and five new regression tests passed.
+
+```text
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 198.081732
+```
+
+Chromium 156.0.8078.79, 320 × 800, isolated local HTTP profile. All checks below passed.
+
+1. Create Demo Studio A with Sample Cut 1 and 2. Save a note on the first video. Enter distinct drafts on both, edit each status to Revision, then create Sample Cut 3. Both original form elements and draft values survived every update. Submitting the second draft cleared only that form. Both saved notes survived reload.
+2. In the disposable profile, start editing Sample Cut 2, then duplicate the first video's ID on the second in storage. Attempt the edit and a note submission. Both displayed errors and left the original malformed string byte-for-byte unchanged. Separate reloads with duplicate video IDs, an orphaned client reference, an invalid note timestamp and duplicate client IDs each showed a storage error, hid the editor and preserved the raw string.
+3. With three deadlines on December 12, 2026, advance a fixed Asia/Kolkata clock from 23:59 to 00:01. Dispatch a window focus event. Overdue markers changed from zero to three without a storage write.

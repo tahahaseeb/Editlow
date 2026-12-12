@@ -292,3 +292,16 @@ test('deadline list rejects impossible stored calendar dates', () => {
   data.videos[0].deadline = '2027-02-29';
   assert.throws(() => deadlineList(data, '2027-03-01'), /valid deadline/);
 });
+
+test('ambiguous IDs never select a client or video for an update', () => {
+  const data = videoData();
+  const clientId = data.clients[0].id;
+  const id = data.videos[0].id;
+  data.clients[1].id = clientId;
+  data.videos[1].id = id;
+  const original = structuredClone(data);
+  assert.throws(() => renameClient(data, clientId, 'Demo Studio B'), /Duplicate/);
+  assert.throws(() => editVideo(data, id, data.videos[1]), /Duplicate/);
+  assert.throws(() => addRevisionNote(data, id, 'Trim the intro.', noteTime), /Duplicate/);
+  assert.deepEqual(data, original);
+});

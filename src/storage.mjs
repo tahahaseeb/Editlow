@@ -1,5 +1,25 @@
+import { validateDeadline, videoStatuses } from './model.mjs';
+
 export const STORAGE_KEY = 'editlow';
 const SCHEMA_VERSION = 1;
+
+function validText(value) {
+  return typeof value === 'string' && value.length > 0 && value.trim() === value;
+}
+
+function checkRecord(record, ids) {
+  if (!validText(record?.id) || ids.has(record.id)) {
+    throw new Error('Editlow data is malformed: missing or duplicate ID.');
+  }
+  ids.add(record.id);
+}
+
+function validTimestamp(value) {
+  if (typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 19) === value.slice(0, 19);
+}
 
 function validateDocument(data) {
   if (!data || typeof data !== 'object' || !Number.isInteger(data.schemaVersion)) {
@@ -10,6 +30,27 @@ function validateDocument(data) {
   }
   if (!Array.isArray(data.clients) || !Array.isArray(data.videos)) {
     throw new Error('Editlow data is malformed.');
+  }
+  const clientIds = new Set();
+  const videoIds = new Set();
+  const noteIds = new Set();
+  for (const client of data.clients) {
+    checkRecord(client, clientIds);
+    if (!validText(client.name)) throw new Error('Editlow client data is malformed.');
+  }
+  for (const video of data.videos) {
+    checkRecord(video, videoIds);
+    if (!clientIds.has(video.clientId) || !validText(video.title) ||
+        !videoStatuses.includes(video.status) || !Array.isArray(video.revisionNotes)) {
+      throw new Error('Editlow video data is malformed.');
+    }
+    validateDeadline(video.deadline);
+    for (const note of video.revisionNotes) {
+      checkRecord(note, noteIds);
+      if (!validText(note.text) || !validTimestamp(note.createdAt)) {
+        throw new Error('Editlow revision note data is malformed.');
+      }
+    }
   }
 }
 

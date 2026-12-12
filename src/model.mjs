@@ -10,9 +10,15 @@ export function createClient(data, name) {
   return { ...data, clients: [...data.clients, client] };
 }
 
+function uniqueRecord(records, id) {
+  const matches = records.filter(record => record.id === id);
+  if (matches.length > 1) throw new Error('Duplicate record ID.');
+  return matches[0];
+}
+
 export function renameClient(data, id, name) {
   const trimmed = clientName(name);
-  if (!data.clients.some(client => client.id === id)) {
+  if (!uniqueRecord(data.clients, id)) {
     throw new Error('Client no longer exists.');
   }
   return {
@@ -29,10 +35,10 @@ export function videosForClient(data, clientId) {
 
 export const videoStatuses = ['Pending', 'Editing', 'Revision', 'Done'];
 
-function validateDeadline(deadline) {
+export function validateDeadline(deadline) {
   if (deadline !== null) {
     const date = new Date(deadline);
-    if (typeof deadline !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
+    if (typeof deadline !== 'string' || deadline.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
         !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== deadline) {
       throw new Error('Enter a valid deadline.');
     }
@@ -64,18 +70,16 @@ export function createVideo(data, clientId, title, deadline = null) {
 }
 
 export function editVideo(data, id, { title, status, deadline }) {
-  const index = data.videos.findIndex(video => video.id === id);
-  if (index === -1) throw new Error('Video not found.');
-
-  const original = data.videos[index];
+  const original = uniqueRecord(data.videos, id);
+  if (!original) throw new Error('Video not found.');
   const fields = videoFields(data, original.clientId, title, status, deadline);
   const videos = [...data.videos];
-  videos[index] = { ...original, ...fields };
+  videos[videos.indexOf(original)] = { ...original, ...fields };
   return { ...data, videos };
 }
 
 export function addRevisionNote(data, videoId, text, now) {
-  const video = data.videos.find(record => record.id === videoId);
+  const video = uniqueRecord(data.videos, videoId);
   if (!video) throw new Error('Video not found.');
   if (typeof text !== 'string' || !text.trim()) {
     throw new Error('Enter a revision note.');
