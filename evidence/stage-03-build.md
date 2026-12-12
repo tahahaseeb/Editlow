@@ -146,3 +146,184 @@ Node.js 24.22.3 passed all 17 tests with `node --test`, including five new video
 3. Submit only spaces as the title. Confirm a visible error and an empty list.
 4. Add ` Sample Cut 1 ` without a deadline. Reload and check for Sample Cut 1, Pending and No deadline.
 5. Select **All clients**, open Demo Studio B and confirm its list is empty. Add Sample Cut 2 with a deadline of 2028-02-29. Reload and verify only Sample Cut 2 appears with Pending and the date. Return to Demo Studio A and verify only Sample Cut 1 appears.
+
+## Milestone 5 — Edit an Existing Video
+
+### Scope and implementation
+
+Verified the clean workspace at milestone 4 commit `67944a9` before implementation. Each video row now has an Edit Video button. The existing creation form loads the saved title, status and optional deadline. Save changes updates the selected record through the existing storage adapter. Cancel discards the draft. The milestone request explicitly preserves the client relationship, so the editor keeps the original client ID and video ID.
+
+### Verification results
+
+- Node.js 24.22.3, `node --test`: 21 passed, 0 failed, 0 cancelled, 0 skipped, 0 todo. Four new tests cover identity and client preservation, all four statuses, clearing deadlines, invalid input, missing videos and persistence without duplication.
+- Chromium over local HTTP at 320 pixels wide passed creation, prefilled editing, whitespace rejection, cancellation, title trimming, status and deadline changes, reload, and clearing a deadline. A simulated failed write showed an error and kept the draft and previous saved data.
+
+### Verify by hand in the browser
+
+1. Run `python3 -m http.server 8015 --bind 127.0.0.1` in the project root. Open `http://127.0.0.1:8015/clients.html` in a fresh browser profile.
+2. Create and open Demo Studio A. Add Sample Cut 1. Note its id and clientId in the editlow localStorage document.
+3. Choose **Edit Video**. Check the current title and Pending status. Try saving spaces as the title, verify the error, then cancel and confirm the row is unchanged.
+4. Edit again. Set the title to Sample Cut 2, status to Revision and deadline to 2028-02-29. Save and refresh. Verify one updated row and unchanged IDs.
+5. Edit again, clear the date and choose Done. Save and refresh. Verify “Done · No deadline”.
+
+## Milestone 6 — Add Revision Notes
+
+### Implementation
+
+Started from clean commit `6fb4fc3`. Each video has a separate revision form and newest-first history. The model trims feedback and assigns a UUID and UTC ISO creation time. The existing storage adapter saves the updated video before the form clears. The browser displays local timestamps and uses textContent for feedback. No schema changes.
+
+### Verification results
+
+Node.js v24.22.3, `node --test`, exit 0. All 21 existing tests and five new tests passed. New tests cover blank feedback and missing videos, trimming and UTC timestamps, isolation, IDs and ordering, video edits, reloads and failed writes.
+
+```text
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 136.796409
+```
+
+Chromium 156.0.8078.79 over local HTTP, 320 × 800, en-US, Asia/Kolkata. All checks passed.
+
+- Empty and whitespace-only notes showed an error without saving. Three padded notes produced trimmed text, distinct IDs and distinct UTC timestamps. After reload, the local times on December 12, 2026 appeared in order 11:44:19 AM, 11:44:18 AM, 11:44:17 AM.
+- Markup appeared literally. Sample Cut 2 stayed empty. Changing Sample Cut 1 to Editing and reloading preserved all three notes including IDs and timestamps.
+- A simulated localStorage write failure displayed an error and retained the draft in the form. All three saved notes remained intact after refresh. No horizontal overflow at 320 pixels.
+
+### Verify by hand
+
+1. Run `python3 -m http.server 8016 --bind 127.0.0.1`. In a fresh browser profile open `http://127.0.0.1:8016/clients.html`. Create and open Demo Studio A. Add Sample Cut 1 and Sample Cut 2.
+2. Expand Revision notes on Sample Cut 1. Try submitting an empty note and then spaces. Confirm the error and empty history.
+3. Add “Trim the sample intro by two seconds.”, “Check <b>titles</b>.” and “Shorten the outro.” a second apart. Refresh. Verify literal text and local timestamps, newest first.
+4. Check that Sample Cut 2 has no notes. Edit Sample Cut 1 to Editing, save and refresh. Verify its three notes remain.
+
+## Milestone 7 — Add Dashboard Counts
+
+Starting commit `e1bf4cd`. The dashboard derives four status counts and a total from all saved videos using the existing status definitions. Counts are recalculated when the page loads or returns from the browser cache. No stored counters or schema changes.
+
+### Verification results
+
+Node.js v24.22.3, `node --test`, exit 0. All 26 existing tests and four dashboard tests passed. The new tests cover empty data, creation across clients, status changes without mutation and invalid stored statuses.
+
+```text
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 180.655128
+```
+
+Chromium 156.0.8078.79 over local HTTP. At each step the five visible counts matched an independent tally of the videos in localStorage. No horizontal overflow at 320 or 1200 pixels wide.
+
+| Browser check | Pending | Editing | Revision | Done | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh profile | 0 | 0 | 0 | 0 | 0 |
+| Two videos created | 2 | 0 | 0 | 0 | 2 |
+| One per status across two clients | 1 | 1 | 1 | 1 | 4 |
+| Pending to Editing, browser Back | 0 | 2 | 1 | 1 | 4 |
+| Refresh | 0 | 2 | 1 | 1 | 4 |
+| Deadline-only edit, Dashboard link | 0 | 2 | 1 | 1 | 4 |
+
+### Verify by hand
+
+1. Serve the repository with `python3 -m http.server 8017 --bind 127.0.0.1`. Open `http://127.0.0.1:8017/index.html` in a fresh profile. Check the zero counts and empty message.
+2. Create Demo Studio A and Demo Studio B. Add Sample Cut 1 and 2 to A. Add a revision note to Sample Cut 1 and check the dashboard.
+3. Change Sample Cut 2 to Editing. Add Sample Cut 3 and 4 to B and set them to Revision and Done respectively. Check the dashboard against the table.
+4. From Dashboard open Clients, then Demo Studio A. Change Sample Cut 1 to Editing. Go back twice and refresh. Verify the counts above, the retained note and unchanged video records across refresh.
+5. Change only Sample Cut 1’s deadline and return via Dashboard. Confirm totals are unchanged.
+
+## Milestone 8 — Add Deadline List
+
+Starting commit `48124fbd32ce2f8ca6a4440c83ec4f6654aae5b8`. The existing Deadlines page lists dated open videos across clients in stable ascending date order. It compares calendar dates with the editor’s local day. Each title opens the matching video in the existing editor. The list is derived without writing to storage.
+
+### Verification results
+
+Node.js v24.22.3, `node --test`, exit 0. All 30 existing tests and four new deadline tests passed.
+
+```text
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 177.084209
+```
+
+Chromium 156.0.8078.79 over local HTTP at 320 × 800. Fresh browser contexts used fictional localStorage fixtures and fixed clocks. Both runs passed.
+
+| Zone | UTC instant | Local today | Only overdue date in original scenario |
+| --- | --- | --- | --- |
+| America/Los_Angeles | 2027-01-01T02:00:00Z | 2026-12-31 | 2026-12-30 |
+| Asia/Kolkata | 2026-12-31T20:00:00Z | 2027-01-01 | 2026-12-31 |
+
+Each run showed exactly two dated open videos, yesterday before tomorrow. Today was never overdue. Verified client names, unchanged stored records on list load, keyboard links to the correct editor, stable ties after editing and navigating Back, refresh, removal on completion, preserved revision notes, dashboard counts, empty states and no horizontal overflow.
+
+### Verify by hand
+
+1. Serve with `python3 -m http.server 8018 --bind 127.0.0.1`. Open `http://127.0.0.1:8018/deadlines.html` in a fresh profile and check the empty message.
+2. Create Sample Cut 1 through 4 in order, alternating Demo Studio A and B. Assign Pending tomorrow, Editing yesterday, Revision undated and Done two days ago respectively.
+3. Expect only Cut 2 (Overdue) then Cut 1. Give Cut 3 today’s date. It should appear between them without an overdue marker.
+4. Press Enter on Cut 2, change its date to tomorrow and save. Go back and reload. Expect Cut 3, Cut 1, Cut 2. Mark Cut 3 Done and clear both remaining open deadlines. Confirm the empty state.
+
+## Phase 1 — Pre-release stabilization
+
+Starting commit `655989fed55fd65c4fbf262cfc5b085c265fbdf7`. No schema changes.
+
+- AUD-01. The storage adapter checks nested records, unique IDs within each record type (including note IDs across videos), client references, dates and timestamps on load and before saving. Invalid data blocks updates without repair or replacement. Model updates also reject ambiguous targets.
+- AUD-02. Video rows reuse revision forms by video ID. Drafts stay in the current page during video edits and creation. They are not persisted across reloads.
+- AUD-03. **Approved MVP scope decision:** A video’s client is fixed at creation. Reassignment in the original Stage 2 plan is deferred. This is an explicit departure from that roadmap item.
+- AUD-06. The deadline list recalculates on focus or return to visibility without a timer. A continuously focused page still needs a refresh or focus change after midnight.
+
+### Verification
+
+Node.js 24.22.3, `node --test`, exit 0. All 34 existing and five new regression tests passed.
+
+```text
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 198.081732
+```
+
+Chromium 156.0.8078.79, 320 × 800, isolated local HTTP profile. All checks below passed.
+
+1. Create Demo Studio A with Sample Cut 1 and 2. Save a note on the first video. Enter distinct drafts on both, edit each status to Revision, then create Sample Cut 3. Both original form elements and draft values survived every update. Submitting the second draft cleared only that form. Both saved notes survived reload.
+2. In the disposable profile, start editing Sample Cut 2, then duplicate the first video's ID on the second in storage. Attempt the edit and a note submission. Both displayed errors and left the original malformed string byte-for-byte unchanged. Separate reloads with duplicate video IDs, an orphaned client reference, an invalid note timestamp and duplicate client IDs each showed a storage error, hid the editor and preserved the raw string.
+3. With three deadlines on December 12, 2026, advance a fixed Asia/Kolkata clock from 23:59 to 00:01. Dispatch a window focus event. Overdue markers changed from zero to three without a storage write.
+
+## Milestone 9 — Automated testing
+
+Starting commit `f192daa`. Added `.github/workflows/test.yml` for pushes to `main` and pull requests targeting `main`. The Ubuntu job grants read-only contents access, checks out the repository without persisting credentials, sets up Node.js 24 and runs `node --test` at the repository root. A nonzero exit fails the job. No package installation, custom secrets or deployment steps are needed.
+
+### Local verification
+
+Parsed the workflow YAML and checked the event filters, permissions, runner, action versions, Node version and test command. Confirmed the default working directory and no failure overrides. On Node.js v24.22.3 the unchanged suite exited 0 (26 model tests and 13 storage tests).
+
+```text
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 141.622919
+```
+
+### GitHub verification complete
+
+[PR #1](https://github.com/tahahaseeb/Editlow/pull/1) from `work` into `main` triggered [Editlow tests run 48953243759](https://github.com/tahahaseeb/Editlow/actions/runs/48953243759) via `pull_request`. The workflow head was `f1bdd0dad5353473bacd45130ca8787201af2e28`. GitHub reported **SUCCESS** for the workflow and its [test job 150565177074](https://github.com/tahahaseeb/Editlow/actions/runs/48953243759/job/150565177074). The PR remained open and unmerged at verification.
+
+The 39/39 result applies only to the local suite. The remote test count remains unverified.

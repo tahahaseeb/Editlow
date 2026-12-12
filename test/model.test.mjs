@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, renameClient, createVideo, videosForClient } from '../src/model.mjs';
+import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 function emptyData() {
@@ -96,4 +96,212 @@ test('a new video survives reload with its ID, client and deadline', () => {
   const loaded = createStorage(storage).load();
   assert.deepEqual(loaded, created);
   assert.equal(loaded.videos[0].deadline, '2028-02-29');
+});
+
+function videoData() {
+  const data = createClient(createClient(emptyData(), 'Demo Studio A'), 'Demo Studio B');
+  const [a, b] = data.clients;
+  return createVideo(createVideo(data, a.id, 'Sample Cut 1'), b.id, 'Sample Cut 2');
+}
+
+test('editing trims titles and preserves identity, client and other videos', () => {
+  const data = videoData();
+  const [first, second] = data.videos;
+  const edited = editVideo(data, first.id, {
+    ...second, title: ' Sample Cut 3 ', deadline: '2028-02-29',
+  });
+  assert.deepEqual(edited.videos, [
+    { ...first, title: 'Sample Cut 3', deadline: '2028-02-29' }, second,
+  ]);
+  assert.equal(first.title, 'Sample Cut 1');
+  assert.equal(first.deadline, null);
+});
+
+test('editing accepts all four statuses and can clear a deadline', () => {
+  let data = videoData();
+  const [first] = data.videos;
+  for (const status of ['Editing', 'Revision', 'Done', 'Pending']) {
+    const deadline = status === 'Pending' ? null : '2028-02-29';
+    data = editVideo(data, first.id, { title: first.title, status, deadline });
+    assert.deepEqual(data.videos[0], { ...first, status, deadline });
+  }
+});
+
+test('invalid edits and unknown IDs leave the document unchanged', () => {
+  const data = videoData();
+  const original = structuredClone(data);
+  const [video] = data.videos;
+  for (const title of [undefined, '', '   ']) {
+    assert.throws(() => editVideo(data, video.id, { ...video, title }), /video title/);
+  }
+  for (const status of [undefined, '', 'Unknown']) {
+    assert.throws(() => editVideo(data, video.id, { ...video, status }), /status/);
+  }
+  assert.throws(() => editVideo(data, video.id, { ...video, deadline: '2027-02-29' }), /deadline/);
+  assert.throws(() => editVideo(data, 'missing', video), /Video not found/);
+  assert.deepEqual(data, original);
+});
+
+test('edited video survives storage reload without duplication', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const adapter = createStorage(storage);
+  const data = videoData();
+  adapter.save(data);
+  const [first, second] = data.videos;
+  const fields = { title: 'Sample Cut 4', status: 'Revision', deadline: '2028-02-29' };
+  adapter.save(editVideo(adapter.load(), first.id, fields));
+  assert.deepEqual(createStorage(storage).load().videos, [{ ...first, ...fields }, second]);
+});
+
+const noteTime = new Date('2026-12-12T10:00:00+05:30');
+
+test('revision notes reject blank feedback and missing videos without mutation', () => {
+  const data = videoData();
+  const [video] = data.videos;
+  for (const text of [undefined, null, '', '   \n\t']) {
+    assert.throws(() => addRevisionNote(data, video.id, text, noteTime), /Enter a revision note/);
+  }
+  assert.throws(() => addRevisionNote(data, 'missing', 'Trim the intro.', noteTime), /Video not found/);
+  assert.deepEqual(video.revisionNotes, []);
+});
+
+test('revision notes trim text, record UTC and preserve video fields and isolation', () => {
+  const data = videoData();
+  const [video, other] = data.videos;
+  const next = addRevisionNote(data, video.id, '  Trim the sample intro by two seconds.  ', noteTime);
+  const [note] = next.videos[0].revisionNotes;
+  assert.match(note.id, /\S/);
+  assert.equal(note.text, 'Trim the sample intro by two seconds.');
+  assert.equal(note.createdAt, '2026-12-12T04:30:00.000Z');
+  assert.deepEqual(video.revisionNotes, []);
+  assert.deepEqual(next.videos, [{ ...video, revisionNotes: [note] }, other]);
+});
+
+test('three distinct note IDs sort newest first without changing stored order', () => {
+  let data = videoData();
+  const { id } = data.videos[0];
+  for (const seconds of [2, 1, 3]) {
+    data = addRevisionNote(data, id, 'Trim the intro.', new Date(seconds * 1000));
+  }
+  const notes = data.videos[0].revisionNotes;
+  const original = structuredClone(notes);
+  assert.equal(new Set(notes.map(note => note.id)).size, 3);
+  assert.deepEqual(newestNotes(notes), [original[2], original[0], original[1]]);
+  assert.deepEqual(notes, original);
+});
+
+test('editing a video preserves revision text, timestamp and ID', () => {
+  const data = videoData();
+  const { id } = data.videos[0];
+  const noted = addRevisionNote(data, id, 'Trim the intro.', noteTime);
+  const expected = structuredClone(noted.videos[0].revisionNotes);
+  const edited = editVideo(noted, id, { title: 'Sample Cut 3', status: 'Done', deadline: null });
+  assert.deepEqual(edited.videos[0].revisionNotes, expected);
+});
+
+test('an empty dashboard includes all four statuses and a zero total', () => {
+  assert.deepEqual(dashboardCounts(emptyData()), {
+    Pending: 0, Editing: 0, Revision: 0, Done: 0, 'Total videos': 0,
+  });
+});
+
+test('new videos across clients contribute to Pending and total', () => {
+  const data = videoData();
+  assert.deepEqual(dashboardCounts(data), {
+    Pending: 2, Editing: 0, Revision: 0, Done: 0, 'Total videos': 2,
+  });
+});
+
+test('dashboard counts follow status changes without modifying video records', () => {
+  let data = videoData();
+  data = createVideo(data, data.clients[1].id, 'Sample Cut 3');
+  data = createVideo(data, data.clients[1].id, 'Sample Cut 4');
+  for (const [index, status] of ['Pending', 'Editing', 'Revision', 'Done'].entries()) {
+    const video = data.videos[index];
+    data = editVideo(data, video.id, { ...video, status });
+  }
+  const original = structuredClone(data);
+  assert.deepEqual(dashboardCounts(data), {
+    Pending: 1, Editing: 1, Revision: 1, Done: 1, 'Total videos': 4,
+  });
+  assert.deepEqual(data, original);
+  const [first] = data.videos;
+  const edited = editVideo(data, first.id, { ...first, status: 'Editing' });
+  assert.deepEqual(dashboardCounts(edited), {
+    Pending: 0, Editing: 2, Revision: 1, Done: 1, 'Total videos': 4,
+  });
+});
+
+test('invalid stored statuses do not produce misleading counts', () => {
+  const data = videoData();
+  data.videos[0].status = 'Unknown';
+  assert.throws(() => dashboardCounts(data), /Invalid video status/);
+});
+
+function deadlineData() {
+  const data = videoData();
+  const [a, b] = data.clients;
+  return createVideo(createVideo(data, a.id, 'Sample Cut 3'), b.id, 'Sample Cut 4');
+}
+
+test('deadlines exclude Done and undated videos and show the earliest open deadline first', () => {
+  const data = deadlineData();
+  const [tomorrow, yesterday, undated, done] = data.videos;
+  tomorrow.deadline = '2027-01-02';
+  Object.assign(yesterday, { status: 'Editing', deadline: '2026-12-31' });
+  undated.status = 'Revision';
+  Object.assign(done, { status: 'Done', deadline: '2026-12-30' });
+  const original = structuredClone(data);
+  const entries = deadlineList(data, '2027-01-01');
+  assert.deepEqual(entries.map(item => item.id), [yesterday.id, tomorrow.id]);
+  assert.deepEqual(entries.map(item => item.clientName), ['Demo Studio B', 'Demo Studio A']);
+  assert.deepEqual(entries.map(item => item.overdue), [true, false]);
+  assert.deepEqual(data, original);
+});
+
+test('deadlines preserve ties and mark only dates before local today overdue', () => {
+  const data = deadlineData();
+  const [a, b, c, d] = data.videos;
+  a.deadline = '2028-03-01';
+  b.deadline = '2028-02-29';
+  Object.assign(c, { status: 'Revision', deadline: '2028-02-29' });
+  d.deadline = '2028-02-28';
+  const entries = deadlineList(data, '2028-02-29');
+  assert.deepEqual(entries.map(item => item.id), [d.id, b.id, c.id, a.id]);
+  assert.deepEqual(entries.map(item => item.overdue), [true, false, false, false]);
+});
+
+test('deadline list is empty without videos or after clearing and completing dated work', () => {
+  const today = '2027-01-01';
+  assert.deepEqual(deadlineList(emptyData(), today), []);
+  let data = videoData();
+  assert.deepEqual(deadlineList(data, today), []);
+  const [a, b] = data.videos;
+  a.deadline = b.deadline = today;
+  data = editVideo(data, a.id, { ...a, deadline: null });
+  data = editVideo(data, b.id, { ...b, status: 'Done' });
+  assert.deepEqual(deadlineList(data, today), []);
+});
+
+test('deadline list rejects impossible stored calendar dates', () => {
+  const data = videoData();
+  data.videos[0].deadline = '2027-02-29';
+  assert.throws(() => deadlineList(data, '2027-03-01'), /valid deadline/);
+});
+
+test('ambiguous IDs never select a client or video for an update', () => {
+  const data = videoData();
+  const clientId = data.clients[0].id;
+  const id = data.videos[0].id;
+  data.clients[1].id = clientId;
+  data.videos[1].id = id;
+  const original = structuredClone(data);
+  assert.throws(() => renameClient(data, clientId, 'Demo Studio B'), /Duplicate/);
+  assert.throws(() => editVideo(data, id, data.videos[1]), /Duplicate/);
+  assert.throws(() => addRevisionNote(data, id, 'Trim the intro.', noteTime), /Duplicate/);
+  assert.deepEqual(data, original);
 });

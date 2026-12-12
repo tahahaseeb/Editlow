@@ -29,16 +29,34 @@
         <label>Video title
           <input name="title" required aria-describedby="video-error">
         </label>
+        <label hidden>Status
+          <select name="status" required disabled></select>
+        </label>
         <label>Deadline (optional)
           <input name="deadline" type="date" max="9999-12-31">
         </label>
         <button type="submit">Add video</button>
+        <button type="button" hidden>Cancel</button>
       </div>
       <p id="video-error" role="alert"></p>
     </form>
     <ul data-ready hidden aria-label="Videos"></ul>
     <p data-empty="videos" hidden>No videos yet for this client.</p>
     <p>Saved work stays in this browser on this site.</p>
+    <template id="revision-panel">
+      <details class="revisions">
+        <summary>Revision notes</summary>
+        <form novalidate>
+          <label>New revision note
+            <textarea rows="2" required></textarea>
+          </label>
+          <button type="submit">Add note</button>
+          <p role="alert"></p>
+        </form>
+        <p data-no-notes>No revision notes yet.</p>
+        <ol aria-label="Revision history" aria-live="polite"></ol>
+      </details>
+    </template>
   </main>
 </body>
 </html>

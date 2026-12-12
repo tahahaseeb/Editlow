@@ -10,9 +10,15 @@ export function createClient(data, name) {
   return { ...data, clients: [...data.clients, client] };
 }
 
+function uniqueRecord(records, id) {
+  const matches = records.filter(record => record.id === id);
+  if (matches.length > 1) throw new Error('Duplicate record ID.');
+  return matches[0];
+}
+
 export function renameClient(data, id, name) {
   const trimmed = clientName(name);
-  if (!data.clients.some(client => client.id === id)) {
+  if (!uniqueRecord(data.clients, id)) {
     throw new Error('Client no longer exists.');
   }
   return {
@@ -27,27 +33,87 @@ export function videosForClient(data, clientId) {
   return data.videos.filter(video => video.clientId === clientId);
 }
 
-export function createVideo(data, clientId, title, deadline = null) {
+export const videoStatuses = ['Pending', 'Editing', 'Revision', 'Done'];
+
+export function validateDeadline(deadline) {
+  if (deadline !== null) {
+    const date = new Date(deadline);
+    if (typeof deadline !== 'string' || deadline.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
+        !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== deadline) {
+      throw new Error('Enter a valid deadline.');
+    }
+  }
+}
+
+function videoFields(data, clientId, title, status, deadline) {
   if (!data.clients.some(client => client.id === clientId)) {
     throw new Error('Client not found.');
   }
   if (typeof title !== 'string' || !title.trim()) {
     throw new Error('Enter a video title.');
   }
-  if (deadline !== null) {
-    const date = new Date(deadline);
-    if (typeof deadline !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
-        !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== deadline) {
-      throw new Error('Enter a valid deadline.');
-    }
+  if (!videoStatuses.includes(status)) {
+    throw new Error('Choose a valid video status.');
   }
+  validateDeadline(deadline);
+  return { title: title.trim(), status, deadline };
+}
+
+export function createVideo(data, clientId, title, deadline = null) {
   const video = {
+    ...videoFields(data, clientId, title, 'Pending', deadline),
     id: crypto.randomUUID(),
     clientId,
-    title: title.trim(),
-    status: 'Pending',
-    deadline,
     revisionNotes: [],
   };
   return { ...data, videos: [...data.videos, video] };
+}
+
+export function editVideo(data, id, { title, status, deadline }) {
+  const original = uniqueRecord(data.videos, id);
+  if (!original) throw new Error('Video not found.');
+  const fields = videoFields(data, original.clientId, title, status, deadline);
+  const videos = [...data.videos];
+  videos[videos.indexOf(original)] = { ...original, ...fields };
+  return { ...data, videos };
+}
+
+export function addRevisionNote(data, videoId, text, now) {
+  const video = uniqueRecord(data.videos, videoId);
+  if (!video) throw new Error('Video not found.');
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error('Enter a revision note.');
+  }
+  if (!Array.isArray(video.revisionNotes)) {
+    throw new Error('Cannot read this video’s revision history.');
+  }
+
+  const note = { id: crypto.randomUUID(), text: text.trim(), createdAt: now.toISOString() };
+  const updated = { ...video, revisionNotes: [...video.revisionNotes, note] };
+  return { ...data, videos: data.videos.map(record => record === video ? updated : record) };
+}
+
+export function newestNotes(notes) {
+  return notes.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+export function dashboardCounts(data) {
+  const counts = Object.fromEntries(videoStatuses.map(status => [status, 0]));
+  for (const video of data.videos) {
+    if (!Object.hasOwn(counts, video.status)) throw new Error('Invalid video status.');
+    counts[video.status]++;
+  }
+  return { ...counts, 'Total videos': data.videos.length };
+}
+
+export function deadlineList(data, today) {
+  const clients = new Map(data.clients.map(client => [client.id, client.name]));
+  return data.videos
+    .filter(video => video.status !== 'Done' && video.deadline != null)
+    .map(({ id, clientId, title, deadline }) => {
+      validateDeadline(deadline);
+      if (!clients.has(clientId)) throw new Error('Client not found.');
+      return { id, clientId, title, deadline, clientName: clients.get(clientId), overdue: deadline < today };
+    })
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }

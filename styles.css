@@ -112,7 +112,7 @@ main p {
   padding: 0;
 }
 
-.client-controls, ul[data-ready] li {
+.client-controls, ul[data-ready] > li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -129,7 +129,7 @@ main p {
   overflow-wrap: anywhere;
 }
 
-.client-controls input, button {
+.client-controls input, .client-controls select, .revisions textarea, button {
   font: inherit;
   color: #164633;
   border: 1px solid #658071;
@@ -147,12 +147,12 @@ button[type="submit"], button:hover {
   color: white;
 }
 
-ul[data-ready] li {
+ul[data-ready] > li {
   padding-block: 0.75rem;
   border-bottom: 1px solid #d6ddd4;
 }
 
-#name-error, #video-error {
+#name-error, #video-error, .revisions [role="alert"] {
   color: #8c241a;
 }
 
@@ -170,9 +170,62 @@ main > a + h1 {
   align-items: end;
 }
 
-#video-form label {
+#video-form label:not([hidden]) {
   display: grid;
   gap: 0.5rem;
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.revisions {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.revisions summary {
+  cursor: pointer;
+  color: #164633;
+  font-weight: 600;
+}
+
+.revisions form, .revisions li {
+  margin-top: 0.75rem;
+}
+
+.revisions textarea {
+  display: block;
+  width: 100%;
+  margin-block: 0.5rem;
+  resize: vertical;
+}
+
+.revisions li p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-counts:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 1rem;
+  margin-block: 1.5rem;
+}
+
+.dashboard-counts div {
+  padding: 1rem;
+  background: white;
+  border: 1px solid #d6ddd4;
+  border-radius: 0.375rem;
+}
+
+.dashboard-counts dd {
+  margin: 0.25rem 0 0;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #164633;
+}
+
+.deadline-list strong {
+  color: #8c241a;
 }
