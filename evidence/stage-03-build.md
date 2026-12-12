@@ -351,3 +351,17 @@ Node.js v24.22.3 ran `node --test` with 43 passed, 0 failed, 0 cancelled, 0 skip
 Isolated Chromium 156.0.8078.79 at a local static `/Editlow/` path downloaded an empty backup and a two-client, four-video backup with revision notes. Both files matched the stored JSON exactly. At 390 px width the Dashboard had no horizontal overflow. Failed download initialization, malformed data, missing data and denied storage reads showed errors without additional downloads. Malformed data at startup remained intact. These checks cover the local changes only. The 10F live result predates export.
 
 To verify manually, export from the Dashboard after saving fictional work. Compare the downloaded JSON with the browser’s `editlow` value, then refresh and confirm the same work remains.
+
+## 10G-D — Transactional multi-tab storage (local review candidate, 2026-12-12)
+
+The previous Web Locks and localStorage experiment retained only 174 of 200 clients in a fresh tab. The separate IndexedDB feasibility prototype passed 40 runs. The results below are from the integrated application adapter, independently of that prototype.
+
+- All writes read, validate, transform, store and verify the document in one IndexedDB transaction. Success requires transaction completion. The original legacy JSON is preserved and compared directly against an internal baseline. Export includes only the version-one document.
+- Node.js v24.22.3, `node --test` — 60 passed, 0 failed, 0 cancelled, 0 skipped, 0 todo, 201.476947 ms.
+- Linux Chromium 156.0.8078.79, isolated Playwright contexts on loopback, synthetic data only. The integrated runner exited 0. Batch rounds 1–20 and paced rounds 1–20 each retained 200/200 expected IDs and values after both writers reloaded and in a fresh third tab. Each round reached revision 200. Both round-20 datasets also passed 200 concurrent independent renames each, reaching revision 400. Total stress writes were 8,000 creations and 400 edits with no missing or duplicate IDs.
+- Closing a tab after staging the migration left initialization pending. Concurrent retry copied the original exactly once, preserving nested history and original bytes. Malformed legacy input stayed untouched. An explicit abort after a staged update left the committed document unchanged. A subsequent update survived reload. Changing the legacy copy blocked writes.
+- The UI checks passed for duplicate submission, stale client and video edits, repeated stale save, preserved input and revision draft, Load latest, Dashboard and deadline refresh, concurrent revision appends and unrelated video edits.
+- The separate backup runner passed locally with only the origin and Chromium executable redirected for the test. Two clients, two videos and three revisions matched the version-one download. Both stores remained unchanged by export. No production browser session, personal data or live deployment was used.
+- To reproduce locally, serve the checkout on 127.0.0.1 port 18471 and run `.github/scripts/indexeddb-acceptance.mjs` in an isolated Playwright environment. The optional CHROMIUM_PATH selects an existing browser. No package installation is needed by the application.
+
+This review candidate has no production acceptance result. Storage changes in a legacy tab cannot be transactionally coordinated with IndexedDB. Close old tabs before switching and retain a backup. The release notes describe rollback limitations.

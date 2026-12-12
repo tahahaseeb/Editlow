@@ -31,11 +31,21 @@ Press **Ctrl+C** in PowerShell to stop the server.
 
 ## Where your work is saved
 
-Editlow saves clients, videos and submitted notes in your browser’s `localStorage`. To return to saved work, use the same browser profile and origin. An origin consists of the protocol, hostname and port. For example, switching from `127.0.0.1` to `localhost` or changing the port opens a separate storage area.
+This version saves clients, videos and submitted notes in your browser’s IndexedDB. To return to saved work, use the same browser profile and origin. An origin consists of the protocol, hostname and port. For example, switching from `127.0.0.1` to `localhost` or changing the port opens a separate storage area.
 
 The local preview and the deployed site use separate storage. Editlow does not sync records between them, across profiles or across devices.
 
 **Clearing site data can permanently remove your saved work.** Editlow has no server backup. Submit revision notes before refreshing or leaving the page because unsaved drafts are temporary.
+
+## Moving from the older version
+
+Before switching, export a backup and close all older Editlow tabs. On first use in the same profile and origin, Editlow validates the existing `localStorage` document and copies it into IndexedDB. It leaves the original unchanged. The original does **not** receive subsequent edits. If IndexedDB is unavailable or the migration fails, Editlow stops saving. Do not clear either store to resolve a storage error.
+
+If an older tab changes the legacy copy, Editlow blocks new saves when it detects the difference. Keep both copies and export the IndexedDB data from the Dashboard. The two versions cannot be merged automatically. Deleting just the database can make the old copy look like a first installation.
+
+## Working in multiple tabs
+
+Updated tabs share committed records and refresh on change notifications or when you return to a tab. If someone changes the same video or client, the editor keeps your input and shows the saved values. **Load latest** replaces your input. Copy any text you want to keep first. New notes can be added independently.
 
 ## Export a backup
 

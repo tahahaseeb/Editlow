@@ -54,54 +54,96 @@ function validateDocument(data) {
   }
 }
 
-export function createStorage(storage) {
-  function readDocument() {
-    let raw;
-    try {
-      raw = storage.getItem(STORAGE_KEY);
-    } catch {
-      throw new Error('Editlow could not read browser storage.');
-    }
+function parse(raw) {
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new Error('Editlow data is malformed.');
+  }
+  validateDocument(data);
+  return data;
+}
 
-    if (raw === null) return null;
+function savedDocument(row) {
+  if (!row || typeof row.raw !== 'string' || !Number.isSafeInteger(row.revision) ||
+      row.revision < 0 || !(row.legacy === null || typeof row.legacy === 'string')) {
+    throw new Error('No saved document or invalid database metadata. Saving is disabled.');
+  }
+  return parse(row.raw);
+}
 
-    let data;
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      throw new Error('Editlow data is malformed.');
+// The original legacy bytes serve as an exact migration baseline. They are
+// private database metadata, never part of the exported version-one document.
+export function createStorage(database, readLegacy, notify = () => {}) {
+  function checkLegacy(row) {
+    const legacy = readLegacy();
+    if (legacy !== null && legacy !== row.legacy) {
+      throw new Error('Older Editlow data changed. Saving stopped. Keep both copies and close older tabs.');
     }
-    validateDocument(data);
-    return { data, raw };
   }
 
-  function load({ initialize = false } = {}) {
-    const saved = readDocument();
-    if (saved) return saved.data;
-    const empty = { schemaVersion: SCHEMA_VERSION, clients: [], videos: [] };
-    if (initialize) write(empty);
-    return empty;
+  async function initialize() {
+    await database.run('readwrite', row => {
+      if (row !== 'pending') {
+        savedDocument(row);
+        return {};
+      }
+      const legacy = readLegacy();
+      const raw = legacy ?? JSON.stringify({ schemaVersion: SCHEMA_VERSION, clients: [], videos: [] });
+      const original = parse(raw);
+      return {
+        write: { raw, legacy, revision: 0 },
+        // The backend also compares every byte, including nested notes and IDs.
+        verify(actual) {
+          const saved = savedDocument(actual);
+          if (saved.clients.length !== original.clients.length || saved.videos.length !== original.videos.length ||
+              readLegacy() !== legacy) {
+            throw new Error('Legacy data changed during migration. Reload to retry.');
+          }
+        },
+      };
+    });
+    return snapshot();
+  }
+
+  function snapshot() {
+    return database.run('readonly', row => {
+      const data = savedDocument(row);
+      return { result: { data, revision: row.revision } };
+    });
   }
 
   function exportBackup() {
-    const saved = readDocument();
-    if (!saved) throw new Error('No saved Editlow data was found in this browser.');
-    return saved.raw;
+    return database.run('readonly', row => {
+      savedDocument(row);
+      return { result: row.raw };
+    });
   }
 
-  function write(data) {
-    try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch {
-      throw new Error('Editlow could not save to browser storage.');
-    }
+  async function update(transform) {
+    const committed = await database.run('readwrite', row => {
+      const current = savedDocument(row);
+      checkLegacy(row);
+      const next = transform(current);
+      validateDocument(next);
+      const raw = JSON.stringify(next);
+      const revision = row.revision + 1;
+      const write = { raw, legacy: row.legacy, revision };
+      const data = savedDocument(write);
+      return { write, result: { data, revision } };
+    });
+    notify(committed);
+    return committed.data;
   }
 
-  function save(data) {
-    validateDocument(data);
-    load();
-    write(data);
+  function checkSource() {
+    return database.run('readonly', row => {
+      savedDocument(row);
+      checkLegacy(row);
+      return {};
+    });
   }
 
-  return { load, save, exportBackup };
+  return { initialize, snapshot, update, exportBackup, checkSource };
 }

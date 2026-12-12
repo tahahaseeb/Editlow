@@ -1,5 +1,6 @@
-import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
-import { createStorage } from './storage.mjs';
+import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameIfCurrent, createVideo, editIfCurrent, EditConflict, videoStatuses, videosForClient } from './model.mjs';
+import { openDatabase } from './indexeddb.mjs';
+import { createStorage, STORAGE_KEY } from './storage.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
 const storageError = document.querySelector('[data-storage-error]');
@@ -9,40 +10,71 @@ const readyState = document.querySelector('[data-ready]');
 storageStatus.hidden = true;
 
 try {
-  const browserStorage = createStorage({
-    getItem: (key) => window.localStorage.getItem(key),
-    setItem: (key, value) => window.localStorage.setItem(key, value),
+  const database = await openDatabase();
+  let channel;
+  try {
+    channel = new BroadcastChannel('editlow:changes');
+  } catch {
+    // Focus and visibility refreshes still work without BroadcastChannel.
+  }
+  let revision = -1;
+  let render;
+  function display(snapshot) {
+    if (snapshot.revision < revision) return;
+    render(snapshot.data);
+    revision = snapshot.revision;
+  }
+
+  const browserStorage = createStorage(database, () => localStorage.getItem(STORAGE_KEY), committed => {
+    // Notification or rendering failures cannot change a committed save.
+    try {
+      channel?.postMessage(committed.revision);
+    } catch {
+      storageError.textContent = 'Saved. Other tabs may need a refresh.';
+    }
+    try {
+      display(committed);
+    } catch (error) {
+      storageError.textContent = 'Saved. ' + error.message;
+    }
   });
-  const data = browserStorage.load({ initialize: true });
+  const initial = await browserStorage.initialize();
+  const data = initial.data;
+  revision = initial.revision;
   const clientForm = document.querySelector('#client-form');
   const videoForm = document.querySelector('#video-form');
   if (clientForm) {
-    setupClients(clientForm, browserStorage, data.clients);
+    render = setupClients(clientForm, browserStorage, data.clients);
   } else if (videoForm) {
-    setupVideos(videoForm, browserStorage, data);
+    render = setupVideos(videoForm, browserStorage, data);
   } else {
-    const render = readyState.matches('.deadline-list') ? renderDeadlines : renderDashboard;
+    render = readyState.matches('.deadline-list') ? renderDeadlines : renderDashboard;
     render(data);
     if (render === renderDashboard) setupBackupExport(browserStorage);
-    function refresh() {
-      try {
-        render(browserStorage.load());
-      } catch (error) {
-        readyState.hidden = true;
-        emptyState.hidden = true;
-        storageError.textContent = error.message;
-      }
-    }
-    window.addEventListener('pageshow', event => {
-      if (event.persisted) refresh();
-    });
-    if (render === renderDeadlines) {
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) refresh();
-      });
-      window.addEventListener('focus', refresh);
+  }
+
+  async function refresh() {
+    try {
+      display(await browserStorage.snapshot());
+      await browserStorage.checkSource();
+      storageError.textContent = '';
+    } catch (error) {
+      storageError.textContent = error.message;
     }
   }
+  if (channel) channel.onmessage = refresh;
+  window.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY || event.key === null) refresh();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refresh();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refresh();
+  });
+  window.addEventListener('focus', refresh);
+  // Catch commits made between the initial read and listener registration.
+  await refresh();
 } catch (error) {
   storageError.textContent = error.message;
 }
@@ -52,12 +84,12 @@ function setupBackupExport(storage) {
   const status = document.querySelector('[data-backup-status]');
   const error = document.querySelector('[data-backup-error]');
   button.hidden = false;
-  button.addEventListener('click', () => {
+  button.addEventListener('click', async () => {
     status.textContent = '';
     error.textContent = '';
     let json;
     try {
-      json = storage.exportBackup();
+      json = await storage.exportBackup();
     } catch (problem) {
       error.textContent = 'Backup unavailable. ' + problem.message;
       return;
@@ -132,6 +164,45 @@ function showListState(records) {
   readyState.hidden = !records.length;
 }
 
+// Keep the submitted controls stable until the transaction finishes.
+function protectForm(form, save, loadLatest) {
+  const error = form.querySelector('[role="alert"]');
+  const submit = form.querySelector('[type="submit"]');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (form.inert || submit.disabled) return;
+    form.inert = true;
+    error.textContent = '';
+    try {
+      await save();
+    } catch (problem) {
+      error.textContent = problem.message;
+      if (problem instanceof EditConflict) {
+        const latest = problem.latest;
+        const values = latest.name ?? [latest.title, latest.status, latest.deadline || 'No deadline'].join(' · ');
+        error.append(' Saved values: ' + values + '. Loading the latest version replaces your input. ');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Load latest';
+        button.addEventListener('click', async () => {
+          try {
+            form.inert = true;
+            await loadLatest(latest.id);
+          } catch (problem) {
+            error.textContent = problem.message;
+          } finally {
+            form.inert = false;
+          }
+        });
+        error.append(button);
+      }
+    } finally {
+      form.inert = false;
+      form.querySelector('input, textarea').focus();
+    }
+  });
+}
+
 function setupClients(form, storage, clients) {
   const input = form.querySelector('input');
   const submit = form.querySelector('[type="submit"]');
@@ -160,31 +231,29 @@ function setupClients(form, storage, clients) {
       const rename = document.createElement('button');
       rename.textContent = 'Rename';
       rename.setAttribute('aria-label', 'Rename ' + client.name);
-      rename.addEventListener('click', () => edit(client));
+      rename.addEventListener('click', () => { if (!form.inert) edit(client); });
       row.append(name, rename);
       readyState.append(row);
     }
   }
 
   cancel.addEventListener('click', () => edit(null));
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    try {
-      const current = storage.load();
-      const next = editing
-        ? renameClient(current, editing.id, input.value)
-        : createClient(current, input.value);
-      storage.save(next);
-      render(next.clients);
-      edit(null);
-    } catch (problem) {
-      error.textContent = problem.message;
-      input.focus();
-    }
+  protectForm(form, async () => {
+    const name = input.value;
+    const original = editing;
+    await storage.update(current => original
+      ? renameIfCurrent(current, original, name)
+      : createClient(current, name));
+    edit(null);
+  }, async id => {
+    const latest = (await storage.snapshot()).data.clients.find(client => client.id === id);
+    if (!latest) throw new Error('Client no longer exists.');
+    edit(latest);
   });
 
   render(clients);
   form.hidden = false;
+  return current => render(current.clients);
 }
 
 function setupVideos(form, storage, data) {
@@ -193,16 +262,15 @@ function setupVideos(form, storage, data) {
   const client = data.clients.find(record => record.id === clientId);
   if (!client) throw new Error('Client not found. Choose a client from All clients.');
 
-  document.querySelector('h1').textContent = client.name + ' videos';
   const { title, status, deadline } = form.elements;
   const submit = form.querySelector('[type="submit"]');
   const cancel = form.querySelector('[type="button"]');
-  let editingId = null;
+  let editing = null;
   for (const value of videoStatuses) status.add(new Option(value, value));
   const error = form.querySelector('[role="alert"]');
 
   function setEditor(video) {
-    editingId = video?.id ?? null;
+    editing = video;
     title.value = video?.title ?? '';
     deadline.value = video?.deadline ?? '';
     status.value = video?.status ?? 'Pending';
@@ -219,11 +287,17 @@ function setupVideos(form, storage, data) {
   // Keep each video’s form mounted so edits cannot discard unsaved feedback.
   const rows = new Map();
   function render(current) {
+    const owner = current.clients.find(record => record.id === clientId);
+    if (!owner) throw new Error('Client no longer exists.');
+    document.querySelector('h1').textContent = owner.name + ' videos';
     const videos = videosForClient(current, clientId);
     showListState(videos);
     const activeIds = new Set(videos.map(video => video.id));
     for (const [id, row] of rows) {
       if (!activeIds.has(id)) {
+        if (row.element.querySelector('textarea').value) {
+          throw new Error('Video no longer available. Copy your unsaved note before leaving.');
+        }
         row.element.remove();
         rows.delete(id);
       }
@@ -244,26 +318,22 @@ function setupVideos(form, storage, data) {
       name.textContent = video.title;
       details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
       edit.setAttribute('aria-label', 'Edit Video: ' + video.title);
-      edit.onclick = () => setEditor(video);
+      edit.onclick = () => { if (!form.inert) setEditor(video); };
       notes.update(video);
     }
   }
 
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    try {
-      const current = storage.load();
-      const due = deadline.value || null;
-      const next = editingId === null
-        ? createVideo(current, clientId, title.value, due)
-        : editVideo(current, editingId, { title: title.value, status: status.value, deadline: due });
-      storage.save(next);
-      render(next);
-      setEditor(null);
-    } catch (problem) {
-      error.textContent = problem.message;
-      title.focus();
-    }
+  protectForm(form, async () => {
+    const original = editing;
+    const fields = { title: title.value, status: status.value, deadline: deadline.value || null };
+    await storage.update(current => original
+      ? editIfCurrent(current, original, fields)
+      : createVideo(current, clientId, fields.title, fields.deadline));
+    setEditor(null);
+  }, async id => {
+    const latest = videosForClient((await storage.snapshot()).data, clientId).find(video => video.id === id);
+    if (!latest) throw new Error('Video no longer available for this client.');
+    setEditor(latest);
   });
 
   render(data);
@@ -273,6 +343,7 @@ function setupVideos(form, storage, data) {
     if (target) setEditor(target);
     else error.textContent = 'Video not found for this client.';
   }
+  return render;
 }
 
 function revisionPanel(video, storage) {
@@ -280,7 +351,6 @@ function revisionPanel(video, storage) {
   const panel = template.content.firstElementChild.cloneNode(true);
   const form = panel.querySelector('form');
   const input = form.querySelector('textarea');
-  const error = form.querySelector('[role="alert"]');
   const history = panel.querySelector('ol');
   const empty = panel.querySelector('[data-no-notes]');
   let displayedNotes;
@@ -309,18 +379,15 @@ function revisionPanel(video, storage) {
   }
 
   panel.open = video.revisionNotes.length > 0;
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    try {
-      const next = addRevisionNote(storage.load(), video.id, input.value, new Date());
-      storage.save(next);
-      renderNotes(next.videos.find(record => record.id === video.id).revisionNotes);
-      form.reset();
-      error.textContent = '';
-    } catch (problem) {
-      error.textContent = problem.message;
-    }
-    input.focus();
+  protectForm(form, async () => {
+    const text = input.value;
+    await storage.update(current => {
+      if (!current.videos.some(item => item.id === video.id && item.clientId === video.clientId)) {
+        throw new Error('Video no longer available for this client.');
+      }
+      return addRevisionNote(current, video.id, text, new Date());
+    });
+    form.reset();
   });
   return { panel, update };
 }
