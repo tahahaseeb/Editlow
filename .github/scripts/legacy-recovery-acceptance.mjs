@@ -301,6 +301,7 @@ async function noLegacy(open) {
 try {
   console.log('Chromium', browser.version(), 'legacy commit', previous);
   console.log(production ? 'Production' : 'Local candidate', root);
+  let blockedStatus;
   await isolated(async open => {
     const page = await open('');
     await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
@@ -308,7 +309,7 @@ try {
     console.log('Dashboard HTTP 200, recovery.html HTTP', response.status());
     if (response.status() !== 200) {
       console.error('BLOCKED recovery page unavailable at target');
-      process.exitCode = 1;
+      blockedStatus = response.status();
       return;
     }
     await page.getByRole('button', { name: 'Export backup', exact: true }).waitFor();
@@ -316,7 +317,13 @@ try {
     assert.deepEqual(JSON.parse(row.raw), { schemaVersion: 1, clients: [], videos: [] });
     console.log('PASS Dashboard and fresh IndexedDB initialization');
   });
-  if (process.exitCode) throw new Error('Preflight blocked');
+  // Report only after isolated() has verified disposal, even when raw logs are unavailable.
+  if (blockedStatus !== undefined) {
+    const reason = 'BLOCKED Dashboard HTTP 200, recovery.html HTTP ' + blockedStatus +
+      '. Fresh context closed, zero contexts remain. No record fixtures created.';
+    if (process.env.GITHUB_ACTIONS) console.log('::error::' + reason);
+    throw new Error(reason);
+  }
   console.log('Historical tab uses pinned Git assets. Restricted rollback is simulated in the browser only.');
   await isolated(lateWrite);
   await isolated(noLegacy);
