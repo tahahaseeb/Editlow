@@ -322,6 +322,8 @@ Parsed the workflow YAML and checked the event filters, permissions, runner, act
 ℹ duration_ms 141.622919
 ```
 
-### GitHub verification pending
+### GitHub verification complete
 
-No GitHub run occurred. After an authorized push to main or pull request targeting main, check the Editlow tests run for the relevant commit in the Actions tab and record its URL and result.
+[PR #1](https://github.com/tahahaseeb/Editlow/pull/1) from `work` into `main` triggered [Editlow tests run 48953243759](https://github.com/tahahaseeb/Editlow/actions/runs/48953243759) via `pull_request`. The workflow head was `f1bdd0dad5353473bacd45130ca8787201af2e28`. GitHub reported **SUCCESS** for the workflow and its [test job 150565177074](https://github.com/tahahaseeb/Editlow/actions/runs/48953243759/job/150565177074). The PR remained open and unmerged at verification.
+
+The 39/39 result applies only to the local suite. The remote test count remains unverified.

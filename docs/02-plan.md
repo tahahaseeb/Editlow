@@ -59,9 +59,9 @@ Complete each checkbox in a separate commit after its checks pass.
 - [ ] Add revision notes. Test blank input, creation timestamps, and newest-first order. Confirm notes survive reload.
 - [ ] Add dashboard counts. Test empty and populated counts and verify counts update immediately after a status change.
 - [ ] Add the deadline list. Test valid dates, ordering, overdue boundaries, and exclusion of Done and undated videos. Verify the overdue marker in the browser.
-- [ ] Milestone 9 — Automated testing
+- [x] Milestone 9 — Automated testing
   - [x] Add `.github/workflows/test.yml`, check its configuration locally and run the Node.js 24 suite.
-  - [ ] Verify a successful run in GitHub Actions after an authorized push or pull request.
+  - [x] Verified [Editlow tests run 48953243759](https://github.com/tahahaseeb/Editlow/actions/runs/48953243759) on PR #1. GitHub reported SUCCESS.
 - [ ] Update the README with launch and test instructions. Publish the app and complete the Ship checks.
 
 ## Test plan
