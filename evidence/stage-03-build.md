@@ -327,3 +327,11 @@ Parsed the workflow YAML and checked the event filters, permissions, runner, act
 [PR #1](https://github.com/tahahaseeb/Editlow/pull/1) from `work` into `main` triggered [Editlow tests run 48953243759](https://github.com/tahahaseeb/Editlow/actions/runs/48953243759) via `pull_request`. The workflow head was `f1bdd0dad5353473bacd45130ca8787201af2e28`. GitHub reported **SUCCESS** for the workflow and its [test job 150565177074](https://github.com/tahahaseeb/Editlow/actions/runs/48953243759/job/150565177074). The PR remained open and unmerged at verification.
 
 The 39/39 result applies only to the local suite. The remote test count remains unverified.
+
+## Milestone 10F — Live deployment acceptance — BLOCKED (2026-12-12)
+
+GitHub Pages [deployment run 48956896393](https://github.com/tahahaseeb/Editlow/actions/runs/48956896393) previously succeeded for `fc84f1b8642b3aee3734a52ae958d9ac116bc340`. Local acceptance passed **5/5** against identical tracked files.
+
+The cloud network policy blocked the HTTPS tunnel to [Editlow](https://tahahaseeb.github.io/Editlow/). Chromium reported `net::ERR_TUNNEL_CONNECTION_FAILED` during initial navigation. The runner exited with code 1 before any live interactions. AC-01 through AC-05 were all **BLOCKED** (0 passed, 0 failed, 5 blocked).
+
+Live automated acceptance remains pending Windows execution. Retain the live output and exit code with the release evidence. The reviewed runner remains outside the repository at `/workspace/editlow-10f.mjs` with SHA-256 `f75335716650524b735b690cfa5dc9f5d282b35e943a0cc37b866059b2abd9bc`.
