@@ -55,7 +55,7 @@ function validateDocument(data) {
 }
 
 export function createStorage(storage) {
-  function load({ initialize = false } = {}) {
+  function readDocument() {
     let raw;
     try {
       raw = storage.getItem(STORAGE_KEY);
@@ -63,11 +63,7 @@ export function createStorage(storage) {
       throw new Error('Editlow could not read browser storage.');
     }
 
-    if (raw === null) {
-      const empty = { schemaVersion: SCHEMA_VERSION, clients: [], videos: [] };
-      if (initialize) write(empty);
-      return empty;
-    }
+    if (raw === null) return null;
 
     let data;
     try {
@@ -76,7 +72,21 @@ export function createStorage(storage) {
       throw new Error('Editlow data is malformed.');
     }
     validateDocument(data);
-    return data;
+    return { data, raw };
+  }
+
+  function load({ initialize = false } = {}) {
+    const saved = readDocument();
+    if (saved) return saved.data;
+    const empty = { schemaVersion: SCHEMA_VERSION, clients: [], videos: [] };
+    if (initialize) write(empty);
+    return empty;
+  }
+
+  function exportBackup() {
+    const saved = readDocument();
+    if (!saved) throw new Error('No saved Editlow data was found in this browser.');
+    return saved.raw;
   }
 
   function write(data) {
@@ -93,5 +103,5 @@ export function createStorage(storage) {
     write(data);
   }
 
-  return { load, save };
+  return { load, save, exportBackup };
 }

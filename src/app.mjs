@@ -23,6 +23,7 @@ try {
   } else {
     const render = readyState.matches('.deadline-list') ? renderDeadlines : renderDashboard;
     render(data);
+    if (render === renderDashboard) setupBackupExport(browserStorage);
     function refresh() {
       try {
         render(browserStorage.load());
@@ -44,6 +45,41 @@ try {
   }
 } catch (error) {
   storageError.textContent = error.message;
+}
+
+function setupBackupExport(storage) {
+  const button = document.querySelector('#export-backup');
+  const status = document.querySelector('[data-backup-status]');
+  const error = document.querySelector('[data-backup-error]');
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    status.textContent = '';
+    error.textContent = '';
+    let json;
+    try {
+      json = storage.exportBackup();
+    } catch (problem) {
+      error.textContent = 'Backup unavailable. ' + problem.message;
+      return;
+    }
+
+    let url;
+    try {
+      const file = new Blob([json], { type: 'application/json;charset=utf-8' });
+      url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      link.download = 'editlow-backup-' + stamp + '.json';
+      link.href = url;
+      link.click();
+      status.textContent = 'Download requested. Check your browser’s downloads for the backup.';
+    } catch {
+      error.textContent = 'Editlow could not start the backup download.';
+    } finally {
+      // Allow the browser to start reading the file before releasing the URL.
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+  });
 }
 
 function renderDeadlines(data) {
