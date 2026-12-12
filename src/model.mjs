@@ -29,6 +29,16 @@ export function videosForClient(data, clientId) {
 
 export const videoStatuses = ['Pending', 'Editing', 'Revision', 'Done'];
 
+function validateDeadline(deadline) {
+  if (deadline !== null) {
+    const date = new Date(deadline);
+    if (typeof deadline !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
+        !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== deadline) {
+      throw new Error('Enter a valid deadline.');
+    }
+  }
+}
+
 function videoFields(data, clientId, title, status, deadline) {
   if (!data.clients.some(client => client.id === clientId)) {
     throw new Error('Client not found.');
@@ -39,13 +49,7 @@ function videoFields(data, clientId, title, status, deadline) {
   if (!videoStatuses.includes(status)) {
     throw new Error('Choose a valid video status.');
   }
-  if (deadline !== null) {
-    const date = new Date(deadline);
-    if (typeof deadline !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(deadline) ||
-        !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== deadline) {
-      throw new Error('Enter a valid deadline.');
-    }
-  }
+  validateDeadline(deadline);
   return { title: title.trim(), status, deadline };
 }
 
@@ -96,4 +100,16 @@ export function dashboardCounts(data) {
     counts[video.status]++;
   }
   return { ...counts, 'Total videos': data.videos.length };
+}
+
+export function deadlineList(data, today) {
+  const clients = new Map(data.clients.map(client => [client.id, client.name]));
+  return data.videos
+    .filter(video => video.status !== 'Done' && video.deadline != null)
+    .map(({ id, clientId, title, deadline }) => {
+      validateDeadline(deadline);
+      if (!clients.has(clientId)) throw new Error('Client not found.');
+      return { id, clientId, title, deadline, clientName: clients.get(clientId), overdue: deadline < today };
+    })
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }

@@ -237,3 +237,38 @@ Chromium 156.0.8078.79 over local HTTP. At each step the five visible counts mat
 3. Change Sample Cut 2 to Editing. Add Sample Cut 3 and 4 to B and set them to Revision and Done respectively. Check the dashboard against the table.
 4. From Dashboard open Clients, then Demo Studio A. Change Sample Cut 1 to Editing. Go back twice and refresh. Verify the counts above, the retained note and unchanged video records across refresh.
 5. Change only Sample Cut 1’s deadline and return via Dashboard. Confirm totals are unchanged.
+
+## Milestone 8 — Add Deadline List
+
+Starting commit `48124fbd32ce2f8ca6a4440c83ec4f6654aae5b8`. The existing Deadlines page lists dated open videos across clients in stable ascending date order. It compares calendar dates with the editor’s local day. Each title opens the matching video in the existing editor. The list is derived without writing to storage.
+
+### Verification results
+
+Node.js v24.22.3, `node --test`, exit 0. All 30 existing tests and four new deadline tests passed.
+
+```text
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 177.084209
+```
+
+Chromium 156.0.8078.79 over local HTTP at 320 × 800. Fresh browser contexts used fictional localStorage fixtures and fixed clocks. Both runs passed.
+
+| Zone | UTC instant | Local today | Only overdue date in original scenario |
+| --- | --- | --- | --- |
+| America/Los_Angeles | 2027-01-01T02:00:00Z | 2026-12-31 | 2026-12-30 |
+| Asia/Kolkata | 2026-12-31T20:00:00Z | 2027-01-01 | 2026-12-31 |
+
+Each run showed exactly two dated open videos, yesterday before tomorrow. Today was never overdue. Verified client names, unchanged stored records on list load, keyboard links to the correct editor, stable ties after editing and navigating Back, refresh, removal on completion, preserved revision notes, dashboard counts, empty states and no horizontal overflow.
+
+### Verify by hand
+
+1. Serve with `python3 -m http.server 8018 --bind 127.0.0.1`. Open `http://127.0.0.1:8018/deadlines.html` in a fresh profile and check the empty message.
+2. Create Sample Cut 1 through 4 in order, alternating Demo Studio A and B. Assign Pending tomorrow, Editing yesterday, Revision undated and Done two days ago respectively.
+3. Expect only Cut 2 (Overdue) then Cut 1. Give Cut 3 today’s date. It should appear between them without an overdue marker.
+4. Press Enter on Cut 2, change its date to tomorrow and save. Go back and reload. Expect Cut 3, Cut 1, Cut 2. Mark Cut 3 Done and clear both remaining open deadlines. Confirm the empty state.

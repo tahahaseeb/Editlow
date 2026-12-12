@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
+import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 function emptyData() {
@@ -240,4 +240,55 @@ test('invalid stored statuses do not produce misleading counts', () => {
   const data = videoData();
   data.videos[0].status = 'Unknown';
   assert.throws(() => dashboardCounts(data), /Invalid video status/);
+});
+
+function deadlineData() {
+  const data = videoData();
+  const [a, b] = data.clients;
+  return createVideo(createVideo(data, a.id, 'Sample Cut 3'), b.id, 'Sample Cut 4');
+}
+
+test('deadlines exclude Done and undated videos and show the earliest open deadline first', () => {
+  const data = deadlineData();
+  const [tomorrow, yesterday, undated, done] = data.videos;
+  tomorrow.deadline = '2027-01-02';
+  Object.assign(yesterday, { status: 'Editing', deadline: '2026-12-31' });
+  undated.status = 'Revision';
+  Object.assign(done, { status: 'Done', deadline: '2026-12-30' });
+  const original = structuredClone(data);
+  const entries = deadlineList(data, '2027-01-01');
+  assert.deepEqual(entries.map(item => item.id), [yesterday.id, tomorrow.id]);
+  assert.deepEqual(entries.map(item => item.clientName), ['Demo Studio B', 'Demo Studio A']);
+  assert.deepEqual(entries.map(item => item.overdue), [true, false]);
+  assert.deepEqual(data, original);
+});
+
+test('deadlines preserve ties and mark only dates before local today overdue', () => {
+  const data = deadlineData();
+  const [a, b, c, d] = data.videos;
+  a.deadline = '2028-03-01';
+  b.deadline = '2028-02-29';
+  Object.assign(c, { status: 'Revision', deadline: '2028-02-29' });
+  d.deadline = '2028-02-28';
+  const entries = deadlineList(data, '2028-02-29');
+  assert.deepEqual(entries.map(item => item.id), [d.id, b.id, c.id, a.id]);
+  assert.deepEqual(entries.map(item => item.overdue), [true, false, false, false]);
+});
+
+test('deadline list is empty without videos or after clearing and completing dated work', () => {
+  const today = '2027-01-01';
+  assert.deepEqual(deadlineList(emptyData(), today), []);
+  let data = videoData();
+  assert.deepEqual(deadlineList(data, today), []);
+  const [a, b] = data.videos;
+  a.deadline = b.deadline = today;
+  data = editVideo(data, a.id, { ...a, deadline: null });
+  data = editVideo(data, b.id, { ...b, status: 'Done' });
+  assert.deepEqual(deadlineList(data, today), []);
+});
+
+test('deadline list rejects impossible stored calendar dates', () => {
+  const data = videoData();
+  data.videos[0].deadline = '2027-02-29';
+  assert.throws(() => deadlineList(data, '2027-03-01'), /valid deadline/);
 });

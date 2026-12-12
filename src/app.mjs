@@ -1,4 +1,4 @@
-import { dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
+import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
 import { createStorage } from './storage.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
@@ -20,23 +20,50 @@ try {
     setupClients(clientForm, browserStorage, data.clients);
   } else if (videoForm) {
     setupVideos(videoForm, browserStorage, data);
-  } else if (readyState.matches('.dashboard-counts')) {
-    renderDashboard(data);
+  } else {
+    const render = readyState.matches('.deadline-list') ? renderDeadlines : renderDashboard;
+    render(data);
     window.addEventListener('pageshow', event => {
       if (!event.persisted) return;
       try {
-        renderDashboard(browserStorage.load());
+        render(browserStorage.load());
       } catch (error) {
         readyState.hidden = true;
         emptyState.hidden = true;
         storageError.textContent = error.message;
       }
     });
-  } else {
-    showListState(data[emptyState.dataset.empty]);
   }
 } catch (error) {
   storageError.textContent = error.message;
+}
+
+function renderDeadlines(data) {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const entries = deadlineList(data, `${now.getFullYear()}-${month}-${day}`);
+  readyState.replaceChildren();
+  for (const { id, clientId, title, clientName, deadline, overdue } of entries) {
+    const row = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = 'videos.html?' + new URLSearchParams({ clientId, videoId: id });
+    link.textContent = title;
+    const client = document.createElement('span');
+    client.textContent = clientName;
+    const date = document.createElement('time');
+    date.dateTime = deadline;
+    date.textContent = deadline;
+    row.append(link, client, date);
+    if (overdue) {
+      const marker = document.createElement('strong');
+      marker.textContent = 'Overdue';
+      row.append(marker);
+    }
+    readyState.append(row);
+  }
+  storageError.textContent = '';
+  showListState(entries);
 }
 
 function renderDashboard(data) {
@@ -117,7 +144,8 @@ function setupClients(form, storage, clients) {
 }
 
 function setupVideos(form, storage, data) {
-  const clientId = new URLSearchParams(location.search).get('clientId');
+  const params = new URLSearchParams(location.search);
+  const clientId = params.get('clientId');
   const client = data.clients.find(record => record.id === clientId);
   if (!client) throw new Error('Client not found. Choose a client from All clients.');
 
@@ -182,6 +210,11 @@ function setupVideos(form, storage, data) {
 
   render(data);
   form.hidden = false;
+  if (params.has('videoId')) {
+    const target = videosForClient(data, clientId).find(video => video.id === params.get('videoId'));
+    if (target) setEditor(target);
+    else error.textContent = 'Video not found for this client.';
+  }
 }
 
 function revisionPanel(video, storage) {

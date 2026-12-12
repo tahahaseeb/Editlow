@@ -225,3 +225,7 @@ main > a + h1 {
   font-weight: 700;
   color: #164633;
 }
+
+.deadline-list strong {
+  color: #8c241a;
+}
