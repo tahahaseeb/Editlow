@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
+import { dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 function emptyData() {
@@ -201,4 +201,43 @@ test('editing a video preserves revision text, timestamp and ID', () => {
   const expected = structuredClone(noted.videos[0].revisionNotes);
   const edited = editVideo(noted, id, { title: 'Sample Cut 3', status: 'Done', deadline: null });
   assert.deepEqual(edited.videos[0].revisionNotes, expected);
+});
+
+test('an empty dashboard includes all four statuses and a zero total', () => {
+  assert.deepEqual(dashboardCounts(emptyData()), {
+    Pending: 0, Editing: 0, Revision: 0, Done: 0, 'Total videos': 0,
+  });
+});
+
+test('new videos across clients contribute to Pending and total', () => {
+  const data = videoData();
+  assert.deepEqual(dashboardCounts(data), {
+    Pending: 2, Editing: 0, Revision: 0, Done: 0, 'Total videos': 2,
+  });
+});
+
+test('dashboard counts follow status changes without modifying video records', () => {
+  let data = videoData();
+  data = createVideo(data, data.clients[1].id, 'Sample Cut 3');
+  data = createVideo(data, data.clients[1].id, 'Sample Cut 4');
+  for (const [index, status] of ['Pending', 'Editing', 'Revision', 'Done'].entries()) {
+    const video = data.videos[index];
+    data = editVideo(data, video.id, { ...video, status });
+  }
+  const original = structuredClone(data);
+  assert.deepEqual(dashboardCounts(data), {
+    Pending: 1, Editing: 1, Revision: 1, Done: 1, 'Total videos': 4,
+  });
+  assert.deepEqual(data, original);
+  const [first] = data.videos;
+  const edited = editVideo(data, first.id, { ...first, status: 'Editing' });
+  assert.deepEqual(dashboardCounts(edited), {
+    Pending: 0, Editing: 2, Revision: 1, Done: 1, 'Total videos': 4,
+  });
+});
+
+test('invalid stored statuses do not produce misleading counts', () => {
+  const data = videoData();
+  data.videos[0].status = 'Unknown';
+  assert.throws(() => dashboardCounts(data), /Invalid video status/);
 });

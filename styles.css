@@ -204,3 +204,24 @@ main > a + h1 {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.dashboard-counts:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 1rem;
+  margin-block: 1.5rem;
+}
+
+.dashboard-counts div {
+  padding: 1rem;
+  background: white;
+  border: 1px solid #d6ddd4;
+  border-radius: 0.375rem;
+}
+
+.dashboard-counts dd {
+  margin: 0.25rem 0 0;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #164633;
+}

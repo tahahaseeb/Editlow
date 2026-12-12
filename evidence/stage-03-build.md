@@ -199,3 +199,41 @@ Chromium 156.0.8078.79 over local HTTP, 320 × 800, en-US, Asia/Kolkata. All che
 2. Expand Revision notes on Sample Cut 1. Try submitting an empty note and then spaces. Confirm the error and empty history.
 3. Add “Trim the sample intro by two seconds.”, “Check <b>titles</b>.” and “Shorten the outro.” a second apart. Refresh. Verify literal text and local timestamps, newest first.
 4. Check that Sample Cut 2 has no notes. Edit Sample Cut 1 to Editing, save and refresh. Verify its three notes remain.
+
+## Milestone 7 — Add Dashboard Counts
+
+Starting commit `e1bf4cd`. The dashboard derives four status counts and a total from all saved videos using the existing status definitions. Counts are recalculated when the page loads or returns from the browser cache. No stored counters or schema changes.
+
+### Verification results
+
+Node.js v24.22.3, `node --test`, exit 0. All 26 existing tests and four dashboard tests passed. The new tests cover empty data, creation across clients, status changes without mutation and invalid stored statuses.
+
+```text
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 180.655128
+```
+
+Chromium 156.0.8078.79 over local HTTP. At each step the five visible counts matched an independent tally of the videos in localStorage. No horizontal overflow at 320 or 1200 pixels wide.
+
+| Browser check | Pending | Editing | Revision | Done | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh profile | 0 | 0 | 0 | 0 | 0 |
+| Two videos created | 2 | 0 | 0 | 0 | 2 |
+| One per status across two clients | 1 | 1 | 1 | 1 | 4 |
+| Pending to Editing, browser Back | 0 | 2 | 1 | 1 | 4 |
+| Refresh | 0 | 2 | 1 | 1 | 4 |
+| Deadline-only edit, Dashboard link | 0 | 2 | 1 | 1 | 4 |
+
+### Verify by hand
+
+1. Serve the repository with `python3 -m http.server 8017 --bind 127.0.0.1`. Open `http://127.0.0.1:8017/index.html` in a fresh profile. Check the zero counts and empty message.
+2. Create Demo Studio A and Demo Studio B. Add Sample Cut 1 and 2 to A. Add a revision note to Sample Cut 1 and check the dashboard.
+3. Change Sample Cut 2 to Editing. Add Sample Cut 3 and 4 to B and set them to Revision and Done respectively. Check the dashboard against the table.
+4. From Dashboard open Clients, then Demo Studio A. Change Sample Cut 1 to Editing. Go back twice and refresh. Verify the counts above, the retained note and unchanged video records across refresh.
+5. Change only Sample Cut 1’s deadline and return via Dashboard. Confirm totals are unchanged.

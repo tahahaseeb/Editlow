@@ -88,3 +88,12 @@ export function addRevisionNote(data, videoId, text, now) {
 export function newestNotes(notes) {
   return notes.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
+
+export function dashboardCounts(data) {
+  const counts = Object.fromEntries(videoStatuses.map(status => [status, 0]));
+  for (const video of data.videos) {
+    if (!Object.hasOwn(counts, video.status)) throw new Error('Invalid video status.');
+    counts[video.status]++;
+  }
+  return { ...counts, 'Total videos': data.videos.length };
+}

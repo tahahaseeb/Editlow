@@ -1,4 +1,4 @@
-import { addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
+import { dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videoStatuses, videosForClient } from './model.mjs';
 import { createStorage } from './storage.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
@@ -20,11 +20,40 @@ try {
     setupClients(clientForm, browserStorage, data.clients);
   } else if (videoForm) {
     setupVideos(videoForm, browserStorage, data);
+  } else if (readyState.matches('.dashboard-counts')) {
+    renderDashboard(data);
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      try {
+        renderDashboard(browserStorage.load());
+      } catch (error) {
+        readyState.hidden = true;
+        emptyState.hidden = true;
+        storageError.textContent = error.message;
+      }
+    });
   } else {
     showListState(data[emptyState.dataset.empty]);
   }
 } catch (error) {
   storageError.textContent = error.message;
+}
+
+function renderDashboard(data) {
+  const counts = dashboardCounts(data);
+  readyState.replaceChildren();
+  for (const [label, count] of Object.entries(counts)) {
+    const group = document.createElement('div');
+    const term = document.createElement('dt');
+    const value = document.createElement('dd');
+    term.textContent = label;
+    value.textContent = count;
+    group.append(term, value);
+    readyState.append(group);
+  }
+  storageError.textContent = '';
+  emptyState.hidden = data.videos.length > 0;
+  readyState.hidden = false;
 }
 
 function showListState(records) {
