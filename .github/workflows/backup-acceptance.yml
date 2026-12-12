@@ -3,6 +3,10 @@ name: Editlow production backup acceptance (10G-B)
 on:
   workflow_dispatch:
     inputs:
+      recovery:
+        description: Also verify 10G-D recovery on the candidate and live site
+        type: boolean
+        default: false
       expected_sha:
         description: Approved Pages deployment commit (full SHA)
         required: true
@@ -24,7 +28,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          # Recovery replays the pinned legacy Git blobs in an isolated tab.
+          fetch-depth: ${{ inputs.recovery && '0' || 1 }}
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -33,7 +38,7 @@ jobs:
         run: |
           dir="$(cygpath -u "$RUNNER_TEMP")/editlow-backup"
           mkdir "$dir"
-          cp .github/scripts/backup-acceptance.mjs "$dir/"
+          cp .github/scripts/{backup-acceptance,legacy-recovery-acceptance}.mjs "$dir/"
           cd "$dir"
           npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.62.1
           node node_modules/playwright/cli.js install chromium
@@ -56,6 +61,12 @@ jobs:
       - name: Report setup or deployment blocker
         if: failure()
         run: echo 'BLOCKED 10G-B — setup or deployment verification failed'
+      - name: Test recovery on the Windows checkout (local candidate only)
+        if: inputs.recovery
+        run: node "$(cygpath -u "$RUNNER_TEMP")/editlow-backup/legacy-recovery-acceptance.mjs"
+      - name: Verify production recovery with isolated synthetic data
+        if: inputs.recovery
+        run: node "$(cygpath -u "$RUNNER_TEMP")/editlow-backup/legacy-recovery-acceptance.mjs" --production
       - name: Verify production export
         run: |
           cd "$(cygpath -u "$RUNNER_TEMP")/editlow-backup"

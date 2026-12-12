@@ -1,4 +1,4 @@
-// Run from the checkout with Playwright already available. No external site access.
+// Run from the checkout with Playwright already available. Only --production contacts Pages.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -11,51 +11,74 @@ let maintenance = false;
 const server = createServer(async (request, response) => {
   try {
     const path = new URL(request.url, 'http://localhost').pathname;
-    const old = path.startsWith('/old/');
-    let file = path.slice(old ? 5 : 1) || 'index.html';
-    if (maintenance && (pages.includes(file) || file === 'recovery.html')) {
-      const html = await readFile('recovery.html', 'utf8');
-      response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
-        .end(html.replace(' data-allow-continuation', ''));
-      return;
-    }
-    if (!pages.includes(file) && !['styles.css', 'recovery.html'].includes(file) &&
-        !/^src\/[a-z]+\.mjs$/.test(file)) throw new Error('Unknown asset');
-    if (maintenance && file === 'src/app.mjs') throw new Error('Editing disabled');
-    const body = old ? execFileSync('git', ['show', previous + ':' + file]) : await readFile(file);
+    const file = path.slice(1) || 'index.html';
+    if (!allowed(file)) throw new Error('Unknown asset');
+    const body = await readFile(file);
     const type = file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
     response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store' }).end(body);
   } catch {
     response.writeHead(404).end();
   }
 });
+function allowed(file) {
+  return [...pages, 'recovery.html', 'styles.css'].includes(file) || /^src\/[a-z]+\.mjs$/.test(file);
+}
+
+const production = process.argv[2] === '--production';
+assert.ok(process.argv.length === 2 || (production && process.argv.length === 3));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const root = 'http://127.0.0.1:' + server.address().port + '/';
+if (!production) await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const root = production ? 'https://tahahaseeb.github.io/Editlow/' : 'http://127.0.0.1:' + server.address().port + '/';
+
+// Only the historical tab and the read-only maintenance simulation use fixtures.
+// All ordinary application and recovery requests go to the selected site.
+async function fixtures(context) {
+  await context.route(root + 'src/app.mjs', route => maintenance ? route.abort() : route.continue());
+  await context.route(root + 'old/**', route => {
+    const file = route.request().url().slice((root + 'old/').length).split('?')[0];
+    if (!allowed(file)) return route.abort();
+    const contentType = file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
+    return route.fulfill({ contentType, body: execFileSync('git', ['show', previous + ':' + file]) });
+  });
+  for (const path of [...pages, 'recovery.html']) {
+    await context.route(root + path, async route => {
+      if (!maintenance) return route.continue();
+      const response = await context.request.get(root + 'recovery.html', { maxRedirects: 0 });
+      const html = await response.text();
+      if (response.status() !== 200 || !html.includes(' data-allow-continuation')) return route.abort();
+      await route.fulfill({ contentType: 'text/html', body: html.replace(' data-allow-continuation', '') });
+    });
+  }
+}
 
 async function isolated(check) {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true });
   const errors = [];
   context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
   async function open(path, init) {
     const page = await context.newPage();
     if (init) await page.addInitScript(init);
-    await page.goto(root + path);
+    const response = await page.goto(root + path);
+    assert.equal(response.status(), 200);
+    assert.equal(page.url(), root + path);
     return page;
   }
   try {
+    await fixtures(context);
     await check(open);
     assert.deepEqual(errors, []);
   } finally {
     maintenance = false;
     await context.close();
+    assert.equal(browser.contexts().length, 0);
+    console.log('PASS isolated context and download cleanup');
   }
 }
 
 const legacy = page => page.evaluate(() => localStorage.getItem('editlow'));
 const inspect = page => page.evaluate(async () => {
-  const { openDatabase } = await import('/src/indexeddb.mjs');
-  const { createStorage } = await import('/src/storage.mjs');
+  const { openDatabase } = await import('./src/indexeddb.mjs');
+  const { createStorage } = await import('./src/storage.mjs');
   const database = await openDatabase(indexedDB, { existingOnly: true });
   try {
     return await createStorage(database, () => localStorage.editlow).inspect();
@@ -102,6 +125,7 @@ async function mixed(open) {
   const current = await open('clients.html');
   await add(current, 'Demo Studio B');
   const original = (await inspect(current)).row;
+  assert.deepEqual(JSON.parse(original.raw).clients.map(client => client.name), ['Demo Studio A', 'Demo Studio B']);
   await current.fill('#client-name', 'Demo Studio A');
   await old.click('text=Rename');
   await old.fill('#client-name', 'Demo Studio B');
@@ -276,6 +300,24 @@ async function noLegacy(open) {
 
 try {
   console.log('Chromium', browser.version(), 'legacy commit', previous);
+  console.log(production ? 'Production' : 'Local candidate', root);
+  await isolated(async open => {
+    const page = await open('');
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    const response = await page.request.get(root + 'recovery.html', { maxRedirects: 0 });
+    console.log('Dashboard HTTP 200, recovery.html HTTP', response.status());
+    if (response.status() !== 200) {
+      console.error('BLOCKED recovery page unavailable at target');
+      process.exitCode = 1;
+      return;
+    }
+    await page.getByRole('button', { name: 'Export backup', exact: true }).waitFor();
+    const { row } = await inspect(page);
+    assert.deepEqual(JSON.parse(row.raw), { schemaVersion: 1, clients: [], videos: [] });
+    console.log('PASS Dashboard and fresh IndexedDB initialization');
+  });
+  if (process.exitCode) throw new Error('Preflight blocked');
+  console.log('Historical tab uses pinned Git assets. Restricted rollback is simulated in the browser only.');
   await isolated(lateWrite);
   await isolated(noLegacy);
   await isolated(unavailable);
@@ -284,6 +326,6 @@ try {
     await isolated(mixed);
   }
 } finally {
-  server.close();
+  if (server.listening) server.close();
   await browser.close();
 }
