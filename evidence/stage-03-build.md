@@ -550,3 +550,14 @@ PASS isolated context and download cleanup
 ```
 
 </details>
+
+## 10G-D — Production acceptance, 2026-12-13
+
+[PR #5](https://github.com/tahahaseeb/Editlow/pull/5) integrated reviewed head `d779b61b59f6e670dab0953db946b1c58fc1a270`. [Main CI](https://github.com/tahahaseeb/Editlow/actions/runs/49073068081) and [Pages](https://github.com/tahahaseeb/Editlow/actions/runs/49073067350) passed for merge commit `8c2352c4e0f5b4e2ff86bec792786f0777e12572`. Deployment `8507867956` served https://tahahaseeb.github.io/Editlow/ at that SHA.
+
+[Run 49011530616](https://github.com/tahahaseeb/Editlow/actions/runs/49011530616) had correctly blocked on the earlier deployment's missing recovery page (HTTP 404). After deployment, [Windows job 150951043548](https://github.com/tahahaseeb/Editlow/actions/runs/49073129644/job/150951043548) succeeded on windows-2025 with recovery enabled and the merge SHA required. GitHub reported success for deployment verification, candidate recovery, production recovery and production export. Raw log access returned HTTP 403. The details below follow from the successful steps and mandatory assertions in the reviewed runners.
+
+- Live Dashboard and recovery loaded. Fresh IndexedDB initialization, late legacy writes, missing or invalid source handling and rejected incomplete exports passed.
+- Three mixed-version rounds checked editing suspension, separate downloads, interrupted preservation, explicit retry, stale decision rejection, archive contents and fresh-tab integrity.
+- The runner supplied historical application assets in an isolated tab. It simulated read-only maintenance on five routes and confirmed that bypassing maintenance permits legacy writes and triggers containment. The deployment itself stayed unchanged.
+- Version-one backup preserved two clients, two videos, three notes, IDs, relationships and timestamps without changing either source. Recovery asserted zero remaining contexts after each case. Backup cleanup failures would fail the job. Only isolated synthetic data was used.
