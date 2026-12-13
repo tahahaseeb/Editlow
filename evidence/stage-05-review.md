@@ -10,9 +10,9 @@ Stage 5 (Review). Do not add features. Review the whole repository like a strict
 
 ## Model and reasoning effort
 
-Model: [MODEL + EFFORT]. Source: read from the Codex UI by the user.
+Model: [MODEL NAME AS SHOWN IN UI], reasoning effort: [LEVEL AS SHOWN IN UI]. Source: read from the Codex UI by the user (screenshot saved).
 
-This is the requested placeholder. The actual model and reasoning effort are not verified. High effort fits this review because a reviewer must trace concurrent saves through two storage systems, compare recovery behavior with release instructions, and distinguish timing errors in the runner from application defects.
+High effort was the intention because the review required tracing concurrent saves across two storage systems and distinguishing test timing errors from application defects. The placeholders above leave the actual model and effort unverified. We cannot tell whether High was used. Assess the findings by the documented reproductions, fixes and test results.
 
 ## Changes and verification
 
