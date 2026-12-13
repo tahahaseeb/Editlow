@@ -7,7 +7,9 @@
 
 The 10F live run tested Pages deployment `8497630046` at commit `1faa0c2ff49237d74a9fdf56c34aa84f4edbc3a0` ([deployment run 48991817747](https://github.com/tahahaseeb/Editlow/actions/runs/48991817747)). See the [release evidence](../evidence/stage-03-build.md) for the earlier blocked attempt and subsequent verification.
 
-## 10G-D complete — Windows production acceptance passed
+## 10G-D COMPLETE — Windows production acceptance passed
+
+[Verified release evidence and GitHub sources](../evidence/stage-03-build.md#10g-d--production-acceptance-2026-12-13) · Verified 2026-12-13 UTC.
 
 [PR #5](https://github.com/tahahaseeb/Editlow/pull/5) merged as `8c2352c4e0f5b4e2ff86bec792786f0777e12572`. [Pages run 49073067350](https://github.com/tahahaseeb/Editlow/actions/runs/49073067350) deployed that commit as deployment `8507867956`. [Windows run 49073129644](https://github.com/tahahaseeb/Editlow/actions/runs/49073129644) passed the deployment check, candidate recovery, live recovery and version-one backup export. The earlier 10F result applies to its original release.
 
