@@ -221,6 +221,7 @@ function protectForm(form, save, loadLatest) {
             error.textContent = problem.message;
           } finally {
             form.inert = false;
+            form.querySelector('input').focus();
           }
         });
         error.append(button);

@@ -212,8 +212,9 @@ async function forms(open) {
   await submit(b);
   assert.match(await b.innerText('#name-error'), /another tab/);
   assert.equal(await b.inputValue('#client-name'), 'Demo Studio A ');
-  await b.click('text=Load latest');
+  await b.getByRole('button', { name: 'Load latest' }).press('Enter');
   await b.waitForFunction(() => document.querySelector('#client-name').value === 'Demo Studio B');
+  assert.ok(await b.locator('#client-name').evaluate(input => input === document.activeElement));
   const [dash, dead] = await Promise.all([open(''), open('deadlines.html')]);
   await Promise.all([a, b].map(page => page.click('text=Demo Studio B')));
   await a.fill(title, 'Sample Cut 1');
@@ -237,8 +238,9 @@ async function forms(open) {
   assert.equal(await b.inputValue('textarea'), 'Trim intro');
   await submit(b, '#video-form');
   assert.equal(JSON.parse((await read(b)).raw).videos[0].status, 'Editing');
-  await b.click('text=Load latest');
+  await b.getByRole('button', { name: 'Load latest' }).press('Enter');
   await b.waitForFunction(() => document.querySelector('select').value === 'Editing');
+  assert.ok(await b.locator(title).evaluate(input => input === document.activeElement));
   await a.click('summary');
   await a.locator('textarea').first().fill('Fade out');
   await Promise.all([a, b].map(page => submit(page, 'details form')));
