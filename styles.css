@@ -153,6 +153,7 @@ ul[data-ready] > li {
 }
 
 #name-error, #video-error, .revisions [role="alert"] {
+  overflow-wrap: anywhere;
   color: #8c241a;
 }
 

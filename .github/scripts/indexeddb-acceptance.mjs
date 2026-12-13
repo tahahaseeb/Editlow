@@ -188,6 +188,26 @@ async function malformed(open) {
   console.log('PASS invalid legacy data preserved without initializing an empty document');
 }
 
+async function narrowConflict(open) {
+  const a = await open('clients.html');
+  await a.fill('#client-name', 'Demo Studio A');
+  await a.click('#client-form button[type=submit]');
+  await a.waitForSelector('li button');
+  const b = await open('clients.html');
+  await b.setViewportSize({ width: 320, height: 640 });
+  for (const page of [a, b]) await page.click('li button');
+  const name = '<b>Demo Studio B</b>' + 'x'.repeat(140);
+  await a.fill('#client-name', name);
+  await a.press('#client-name', 'Enter');
+  await b.getByRole('link', { name, exact: true }).waitFor();
+  await b.press('#client-name', 'Enter');
+  await b.waitForSelector('#name-error button');
+  assert.ok((await b.innerText('#name-error')).includes(name));
+  assert.equal(await b.locator('main b').count(), 0);
+  assert.ok(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log('PASS literal conflict text fits a 320px viewport');
+}
+
 async function forms(open) {
   const [a, b] = await Promise.all([open('clients.html'), open('clients.html')]);
   async function submit(page, selector = 'form') {
@@ -272,6 +292,7 @@ try {
   console.log('Chromium', browser.version());
   await isolated(malformed);
   await isolated(migration);
+  await isolated(narrowConflict);
   await isolated(forms);
   for (const batch of [true, false]) {
     for (let round = 1; round <= 20; round++) {
