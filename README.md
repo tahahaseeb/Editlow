@@ -4,6 +4,8 @@ Editlow is a browser-based tracker for freelance video editors. It keeps client 
 
 [Open Editlow](https://tahahaseeb.github.io/Editlow/). Milestone 10F COMPLETE — LIVE 5/5 PASS. See the [release status](docs/release-status.md).
 
+[Evidence Pack](evidence/README.md)
+
 ## Run locally on Windows
 
 Use a current browser with JavaScript and site storage enabled. These instructions use Python 3’s built-in HTTP server. Editlow needs no build step or package installation.
