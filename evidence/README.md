@@ -21,7 +21,22 @@ Editlow is a browser-based tracker for freelance video editors. It brings client
 
 ## Verification for this revision
 
-The latest verified production revision is [`29c9db7af3ba52b9f4dc7353153f1610e44a37b6`](https://github.com/tahahaseeb/Editlow/commit/29c9db7af3ba52b9f4dc7353153f1610e44a37b6) on `main`.
+The latest verified production revision is [`246ff9c7b68b0199903fd3ac626d43e029166b04`](https://github.com/tahahaseeb/Editlow/commit/246ff9c7b68b0199903fd3ac626d43e029166b04) on `main`.
+
+| Existing result | What it verifies |
+| --- | --- |
+| [CI 49141108661](https://github.com/tahahaseeb/Editlow/actions/runs/49141108661) | Success for this exact commit on `main`. The Node.js 24 test step ran and passed. |
+| [Pages 49141107496](https://github.com/tahahaseeb/Editlow/actions/runs/49141107496) | Success for this exact commit on `main`. GitHub Pages deployment `8516505192` records the same SHA. The live recovery HTML and JavaScript returned HTTP 200 and matched their Git blobs byte for byte. |
+
+### Recovery keyboard-focus verification
+
+The visible recovery message retains `role="status"` and uses `tabindex="-1"` for programmatic focus without adding it to the Tab order. Pressing Enter on **Remain read-only** hides the form, updates the status text, and then focuses the status. Both saved copies and the recovery pause stay unchanged. [Status markup](../recovery.html#L16) · [Recovery handler](../src/recovery.mjs#L91)
+
+The [production recovery regression](../.github/scripts/legacy-recovery-acceptance.mjs#L169) passed in all three mixed-version runs in isolated Chromium contexts with synthetic data. The regression checked keyboard activation, DOM focus, and unchanged storage. Screen-reader speech was outside the verified scope.
+
+### Historical verification
+
+The earlier [`29c9db7af3ba52b9f4dc7353153f1610e44a37b6`](https://github.com/tahahaseeb/Editlow/commit/29c9db7af3ba52b9f4dc7353153f1610e44a37b6) revision on `main` has its own verification records.
 
 | Existing result | What it verifies |
 | --- | --- |
@@ -30,7 +45,7 @@ The latest verified production revision is [`29c9db7af3ba52b9f4dc7353153f1610e44
 
 The subsequent production audit used synthetic data in isolated Chromium contexts and exercised all five original acceptance criteria, reload persistence, backup download and recovery, and deadline refresh with a simulated clock. The historical live acceptance and recovery/export workflows below ran against the earlier revision.
 
-### Historical verification
+#### PR #7 verification
 
 GitHub recorded these completed runs for source SHA `5d7ab67654b079c799470ddfb99efe87f0bfda58`, the [PR #7 merge commit](https://github.com/tahahaseeb/Editlow/pull/7).
 
