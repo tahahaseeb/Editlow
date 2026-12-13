@@ -1,6 +1,7 @@
 import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameIfCurrent, createVideo, editIfCurrent, EditConflict, videoStatuses, videosForClient } from './model.mjs';
 import { openDatabase } from './indexeddb.mjs';
 import { createStorage, STORAGE_KEY, LegacyConflict } from './storage.mjs';
+import { localDate, setupViewRefresh } from './view-refresh.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
 const storageError = document.querySelector('[data-storage-error]');
@@ -13,6 +14,12 @@ recoveryLink.target = '_blank';
 recoveryLink.rel = 'noopener';
 recoveryLink.textContent = 'Review saved copies';
 let paused = true;
+
+class InvalidClientLink extends Error {
+  constructor() {
+    super('Select a client from All clients to view or add videos.');
+  }
+}
 
 function setPause(problem, saved = false) {
   paused = Boolean(problem);
@@ -28,6 +35,11 @@ function setPause(problem, saved = false) {
 storageStatus.textContent = 'Checking saved data…';
 
 try {
+  const clientForm = document.querySelector('#client-form');
+  const videoForm = document.querySelector('#video-form');
+  const videoParams = videoForm ? new URLSearchParams(location.search) : null;
+  if (videoForm && !videoParams.get('clientId')) throw new InvalidClientLink();
+
   const database = await openDatabase();
   let channel;
   try {
@@ -60,12 +72,10 @@ try {
   const initial = await browserStorage.initialize();
   const data = initial.data;
   revision = initial.revision;
-  const clientForm = document.querySelector('#client-form');
-  const videoForm = document.querySelector('#video-form');
   if (clientForm) {
     render = setupClients(clientForm, browserStorage, data.clients);
   } else if (videoForm) {
-    render = setupVideos(videoForm, browserStorage, data);
+    render = setupVideos(videoForm, browserStorage, data, videoParams);
   } else {
     render = readyState.matches('.deadline-list') ? renderDeadlines : renderDashboard;
     render(data);
@@ -93,17 +103,12 @@ try {
       refresh(event.newValue);
     }
   });
-  window.addEventListener('pageshow', event => {
-    if (event.persisted) refresh();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refresh();
-  });
-  window.addEventListener('focus', () => refresh());
+  setupViewRefresh(refresh, render === renderDeadlines);
   // Catch commits made between the initial read and listener registration.
   await refresh();
 } catch (error) {
-  setPause(error);
+  if (error instanceof InvalidClientLink) storageStatus.textContent = error.message;
+  else setPause(error);
 }
 
 function setupBackupExport(storage) {
@@ -154,10 +159,7 @@ function clearRows() {
 }
 
 function renderDeadlines(data) {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const entries = deadlineList(data, `${now.getFullYear()}-${month}-${day}`);
+  const entries = deadlineList(data, localDate(new Date()));
   const restoreFocus = clearRows();
   for (const { id, clientId, title, clientName, deadline, overdue } of entries) {
     const row = document.createElement('li');
@@ -302,11 +304,10 @@ function setupClients(form, storage, clients) {
   return current => render(current.clients);
 }
 
-function setupVideos(form, storage, data) {
-  const params = new URLSearchParams(location.search);
+function setupVideos(form, storage, data, params) {
   const clientId = params.get('clientId');
   const client = data.clients.find(record => record.id === clientId);
-  if (!client) throw new Error('Client not found. Choose a client from All clients.');
+  if (!client) throw new InvalidClientLink();
 
   const { title, status, deadline } = form.elements;
   const submit = form.querySelector('[type="submit"]');
@@ -348,7 +349,7 @@ function setupVideos(form, storage, data) {
         rows.delete(id);
       }
     }
-    for (const video of videos) {
+    for (const [index, video] of videos.entries()) {
       if (!rows.has(video.id)) {
         const element = document.createElement('li');
         const name = document.createElement('span');
@@ -365,7 +366,7 @@ function setupVideos(form, storage, data) {
       details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
       edit.setAttribute('aria-label', 'Edit Video: ' + video.title);
       edit.onclick = () => { if (!form.inert) setEditor(video); };
-      notes.update(video);
+      notes.update(video, index + 1);
     }
   }
 
@@ -397,12 +398,18 @@ function revisionPanel(video, storage) {
   const panel = template.content.firstElementChild.cloneNode(true);
   const form = panel.querySelector('form');
   const input = form.querySelector('textarea');
+  const inputLabel = form.querySelector('label span').textContent;
+  const submit = form.querySelector('[type="submit"]');
+  const submitLabel = submit.textContent;
   const history = panel.querySelector('ol');
   const empty = panel.querySelector('[data-no-notes]');
   let displayedNotes;
 
-  function update(current) {
+  function update(current, position) {
     panel.querySelector('summary').setAttribute('aria-label', 'Revision notes: ' + current.title);
+    const context = `${current.title} (video ${position})`;
+    input.setAttribute('aria-label', `${inputLabel} for ${context}`);
+    submit.setAttribute('aria-label', `${submitLabel} for ${context}`);
     renderNotes(current.revisionNotes);
   }
 

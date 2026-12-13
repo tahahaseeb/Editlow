@@ -2,6 +2,8 @@
 
 Build the single-editor MVP defined in [Stage 1](01-understand.md). The editor can manage clients and videos, record revision feedback, and see the workload and upcoming deadlines.
 
+This document preserves the original plan. It describes the initial `localStorage` design. The shipped application uses IndexedDB and keeps the legacy copy for migration and recovery. See the [current storage guidance](../README.md#where-your-work-is-saved) and [release status](release-status.md).
+
 ## Technology
 
 Use plain HTML, CSS, and JavaScript ES modules. Store one versioned JSON document in browser `localStorage`. The app requires no login, backend, build step, third-party packages, or paid services. Node.js 24 runs development tests only.
@@ -47,9 +49,9 @@ Use relative asset paths so the app works under the GitHub Pages repository subp
 | Video detail | Edit the title, assigned client, status, and optional deadline. Add timestamped notes and view newest first. Display “No deadline” when empty. |
 | Deadlines | Show dated open videos in order with title, client, and due date. Mark overdue items and link to video details. |
 
-## Milestones
+## Historical milestone checklist
 
-Complete each checkbox in a separate commit after its checks pass.
+The original checklist records how the work was planned. Its checkboxes reflect the planning record. See the [build log](../evidence/stage-03-build.md) for completed work and verification.
 
 - [ ] Add the app shell and navigation. Verify each destination opens, keyboard focus is visible, and the layout works at narrow widths.
 - [ ] Add the storage adapter and empty state. Test initial load, reload, malformed data, and failed writes.

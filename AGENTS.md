@@ -2,7 +2,7 @@
 
 ## Goal
 
-Build a small browser-based tracker for a freelance video editor. Support clients, videos, Pending/Editing/Revision/Done statuses, timestamped revision notes, dashboard counts, and a deadline list. Use plain HTML, CSS, and JavaScript with `localStorage`. The MVP has no login, backend, extra dependencies, or paid services.
+Build a small browser-based tracker for a freelance video editor. Support clients, videos, Pending/Editing/Revision/Done statuses, timestamped revision notes, dashboard counts, and a deadline list. Use plain HTML, CSS, and JavaScript with IndexedDB. The original `localStorage` document is preserved for migration and recovery. The MVP has no login, backend, extra dependencies, or paid services.
 
 ## Structure
 

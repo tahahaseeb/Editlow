@@ -271,6 +271,14 @@ test('deadlines preserve ties and mark only dates before local today overdue', (
   assert.deepEqual(entries.map(item => item.overdue), [true, false, false, false]);
 });
 
+test('the same saved deadline becomes overdue when the local calendar advances', () => {
+  const data = deadlineData();
+  data.videos[0].deadline = '2027-12-31';
+  assert.equal(deadlineList(data, '2027-12-31')[0].overdue, false);
+  assert.equal(deadlineList(data, '2028-01-01')[0].overdue, true);
+  assert.equal(deadlineList(data, '2027-12-31')[0].overdue, false);
+});
+
 test('deadline list is empty without videos or after clearing and completing dated work', () => {
   const today = '2027-01-01';
   assert.deepEqual(deadlineList(emptyData(), today), []);
