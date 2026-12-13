@@ -70,3 +70,16 @@ Stage 5 completed on 13 December 2026 UTC. [PR #7](https://github.com/tahahaseeb
 | [Windows recovery job 150983994980](https://github.com/tahahaseeb/Editlow/actions/runs/49083630121/job/150983994980) | SUCCESS. Deployment verification, candidate recovery, production recovery and production export all ran and passed on the merge SHA. |
 
 GitHub reported successful steps on windows-2025. The [recovery runner](https://github.com/tahahaseeb/Editlow/blob/5d7ab67654b079c799470ddfb99efe87f0bfda58/.github/scripts/legacy-recovery-acceptance.mjs) requires stale live downloads to be refused, refreshed copies to match, and interrupted archives to leave both originals intact. It simulates restricted rollback in the browser and checks that the legacy build can still write if served directly. The runners used synthetic records in isolated contexts and treat cleanup failure as a failed run. Focus and reflow checks remain local evidence.
+
+## Final product verification
+
+**Working product — PASS. Final release — PASS.** On 13 December 2026 UTC, GitHub still reported [PR #7](https://github.com/tahahaseeb/Editlow/pull/7) merged. All ten changed file hashes matched the reviewed checkout. The PR head and release commit shared tree `9517b508b78cff9a327cd142103327aaf68b9dbe`. The latest successful [Pages deployment](https://api.github.com/repos/tahahaseeb/Editlow/deployments/8509160940) and both Windows jobs above matched main at `5d7ab67654b079c799470ddfb99efe87f0bfda58`. We verified their conclusions and individual production steps again without redispatching the same checks.
+
+A complementary local browser check exercised one continuous workflow on that tree. It used Chromium 156.0.8078.79 on Linux, a fresh 320 × 740 context, a loopback server and fictional data. The browser used America/Los_Angeles, where the local date was still 12 December.
+
+1. Blank names, titles and notes left record counts unchanged. Renaming Demo Studio A to Demo Studio B preserved the client ID through reload.
+2. A deadline due that local day had no overdue marker. Its link opened the assigned video. Cancel left the saved video unchanged.
+3. Changing Sample Cut 1 to Sample Cut 2, selecting Revision and clearing the date survived reload. The video ID, owner and timestamped note stayed intact. The deadline list was empty and the dashboard showed one Revision video and one total.
+4. Dashboard and recovery downloads each matched the stored JSON byte for byte at revision 5. Neither changed the IndexedDB row or created a legacy key. No unexpected request failures or page errors were observed. Closing the temporary context left zero open contexts.
+
+No release-blocking defect surfaced. The three Low findings in the [review](../docs/05-review.md) remain open. The product stores work in the browser, and backup import remains outside its current scope.
