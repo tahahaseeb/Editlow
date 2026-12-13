@@ -31,11 +31,23 @@ Press **Ctrl+C** in PowerShell to stop the server.
 
 ## Where your work is saved
 
-Editlow saves clients, videos and submitted notes in your browser’s `localStorage`. To return to saved work, use the same browser profile and origin. An origin consists of the protocol, hostname and port. For example, switching from `127.0.0.1` to `localhost` or changing the port opens a separate storage area.
+This version saves clients, videos and submitted notes in your browser’s IndexedDB. To return to saved work, use the same browser profile and origin. An origin consists of the protocol, hostname and port. For example, switching from `127.0.0.1` to `localhost` or changing the port opens a separate storage area.
 
 The local preview and the deployed site use separate storage. Editlow does not sync records between them, across profiles or across devices.
 
 **Clearing site data can permanently remove your saved work.** Editlow has no server backup. Submit revision notes before refreshing or leaving the page because unsaved drafts are temporary.
+
+## Moving from the older version
+
+Before switching, export a backup and close all older Editlow tabs. On first use in the same profile and origin, Editlow validates the existing `localStorage` document and copies it into IndexedDB. It leaves the original unchanged. The original does **not** receive subsequent edits. If IndexedDB is unavailable or the migration fails, Editlow stops saving. Do not clear either store to resolve a storage error.
+
+When Editlow detects that an older tab changed the legacy copy, it pauses saving. Closing the older tab alone does not resolve the difference. Use **Review saved copies** or open [recovery.html](recovery.html) on the same site to inspect and download both versions separately. Keep the files private. If any work is unaccounted for, remain read-only.
+
+Only after review, you can archive both copies and keep working in IndexedDB. This never imports legacy edits or replaces either original. See the [recovery procedure](docs/storage-recovery.md). Deleting just the database can make the old copy look like a first installation.
+
+## Working in multiple tabs
+
+Updated tabs share committed records and refresh on change notifications or when you return to a tab. If someone changes the same video or client, the editor keeps your input and shows the saved values. **Load latest** replaces your input. Copy any text you want to keep first. New notes can be added independently.
 
 ## Export a backup
 

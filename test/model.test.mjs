@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
+import { EditConflict, renameIfCurrent, editIfCurrent, deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
+
+import { memoryStorage } from '../test-support/database.mjs';
 
 function emptyData() {
   return { schemaVersion: 1, clients: [], videos: [] };
@@ -32,18 +34,17 @@ test('renaming trims the name and retains the ID without mutating saved data', (
   assert.equal(data.clients[0].name, 'Demo Studio A');
 });
 
-test('created and renamed clients survive storage adapter reloads', () => {
-  const values = new Map();
-  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-  const first = createStorage(storage);
-  const data = createClient(first.load(), 'Demo Studio A');
-  first.save(data);
-  const second = createStorage(storage);
-  const loaded = second.load();
+test('created and renamed clients survive storage adapter reloads', async () => {
+  const storage = memoryStorage();
+  const first = createStorage(storage, () => null);
+  const data = createClient((await first.initialize()).data, 'Demo Studio A');
+  await first.update(() => data);
+  const second = createStorage(storage, () => null);
+  const loaded = (await second.snapshot()).data;
   assert.deepEqual(loaded, data);
   const { id } = data.clients[0];
-  second.save(renameClient(loaded, id, 'Demo Studio B'));
-  assert.deepEqual(createStorage(storage).load().clients, [{ id, name: 'Demo Studio B' }]);
+  await second.update(current => renameClient(current, id, 'Demo Studio B'));
+  assert.deepEqual((await createStorage(storage, () => null).snapshot()).data.clients, [{ id, name: 'Demo Studio B' }]);
 });
 
 test('video titles are required and trimmed', () => {
@@ -84,16 +85,14 @@ test('video deadlines reject impossible and malformed dates', () => {
   }
 });
 
-test('a new video survives reload with its ID, client and deadline', () => {
-  const values = new Map();
-  const storage = {
-    getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-  };
+test('a new video survives reload with its ID, client and deadline', async () => {
+  const storage = memoryStorage();
   const data = createClient(emptyData(), 'Demo Studio A');
   const created = createVideo(data, data.clients[0].id, 'Sample Cut 1', '2028-02-29');
-  createStorage(storage).save(created);
-  const loaded = createStorage(storage).load();
+  const adapter = createStorage(storage, () => null);
+  await adapter.initialize();
+  await adapter.update(() => created);
+  const loaded = (await createStorage(storage, () => null).snapshot()).data;
   assert.deepEqual(loaded, created);
   assert.equal(loaded.videos[0].deadline, '2028-02-29');
 });
@@ -142,19 +141,16 @@ test('invalid edits and unknown IDs leave the document unchanged', () => {
   assert.deepEqual(data, original);
 });
 
-test('edited video survives storage reload without duplication', () => {
-  const values = new Map();
-  const storage = {
-    getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-  };
-  const adapter = createStorage(storage);
+test('edited video survives storage reload without duplication', async () => {
+  const storage = memoryStorage();
+  const adapter = createStorage(storage, () => null);
   const data = videoData();
-  adapter.save(data);
+  await adapter.initialize();
+  await adapter.update(() => data);
   const [first, second] = data.videos;
   const fields = { title: 'Sample Cut 4', status: 'Revision', deadline: '2028-02-29' };
-  adapter.save(editVideo(adapter.load(), first.id, fields));
-  assert.deepEqual(createStorage(storage).load().videos, [{ ...first, ...fields }, second]);
+  await adapter.update(current => editVideo(current, first.id, fields));
+  assert.deepEqual((await createStorage(storage, () => null).snapshot()).data.videos, [{ ...first, ...fields }, second]);
 });
 
 const noteTime = new Date('2026-12-12T10:00:00+05:30');
@@ -304,4 +300,45 @@ test('ambiguous IDs never select a client or video for an update', () => {
   assert.throws(() => editVideo(data, id, data.videos[1]), /Duplicate/);
   assert.throws(() => addRevisionNote(data, id, 'Trim the intro.', noteTime), /Duplicate/);
   assert.deepEqual(data, original);
+});
+
+test('stale client rename reports the latest name without modifying either record', () => {
+  const data = videoData();
+  const original = data.clients[0];
+  const latest = renameClient(data, original.id, 'Demo Studio B');
+  assert.throws(() => renameIfCurrent(latest, original, 'Demo Studio A'),
+    error => error instanceof EditConflict && error.latest === latest.clients[0]);
+  assert.equal(original.name, 'Demo Studio A');
+  assert.equal(latest.clients[0].name, 'Demo Studio B');
+});
+
+for (const [field, value] of Object.entries({ title: 'Sample Cut 3', status: 'Done', deadline: '2028-02-29' })) {
+  test('reject stale video ' + field + ' without overwriting the latest version', () => {
+    const data = videoData();
+    const original = data.videos[0];
+    const latest = editVideo(data, original.id, { ...original, [field]: value });
+    const before = structuredClone(latest);
+    assert.throws(() => editIfCurrent(latest, original, original), EditConflict);
+    assert.deepEqual(latest, before);
+  });
+}
+
+test('missing records and changed video relationships cannot be edited', () => {
+  const data = videoData();
+  const original = data.videos[0];
+  assert.throws(() => renameIfCurrent(emptyData(), data.clients[0], 'Demo Studio B'), /no longer/);
+  assert.throws(() => editIfCurrent(emptyData(), original, original), /no longer/);
+  const moved = structuredClone(data);
+  moved.videos[0].clientId = data.clients[1].id;
+  assert.throws(() => editIfCurrent(moved, original, original), /no longer/);
+});
+
+test('other records and appended feedback do not invalidate an edit', () => {
+  const data = videoData();
+  const original = data.videos[0];
+  const latest = renameIfCurrent(data, data.clients[1], 'Demo Studio A');
+  const withNote = addRevisionNote(latest, original.id, 'Trim intro', noteTime);
+  const edited = editIfCurrent(withNote, original, { ...original, status: 'Done' });
+  assert.deepEqual(edited.videos[0], { ...withNote.videos[0], status: 'Done' });
+  assert.deepEqual(edited.clients, latest.clients);
 });

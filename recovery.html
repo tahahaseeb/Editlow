@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review saved copies | Editlow</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/recovery.mjs"></script>
+</head>
+<body>
+  <main class="wrapper">
+    <h1>Review saved copies</h1>
+    <p>Close older Editlow tabs. Keep both copies until you have checked the downloads. Counts alone cannot tell you which edits are newer.</p>
+    <p>These files contain private, unencrypted data. Only complete, valid documents can be exported as JSON.</p>
+    <div id="copies"></div>
+    <p role="status">Inspecting saved work…</p>
+    <form hidden data-allow-continuation>
+      <h2>Continue using IndexedDB?</h2>
+      <p>This archives both snapshots in this browser. Neither original is replaced. Older changes will not appear in your active work. If you still need to reconcile them, stay read-only.</p>
+      <p><label><input type="checkbox" required> I closed all older Editlow tabs.</label></p>
+      <p><label><input type="checkbox" required> I reviewed and retained the available copies, including any earlier conflicting copy.</label></p>
+      <p><label><input type="checkbox" required> I understand that legacy changes will not be imported.</label></p>
+      <button type="submit">Preserve copies and continue with IndexedDB</button>
+      <button type="button">Remain read-only</button>
+    </form>
+    <h2>Preserved snapshots</h2>
+    <div id="archives"></div>
+  </main>
+</body>
+</html>

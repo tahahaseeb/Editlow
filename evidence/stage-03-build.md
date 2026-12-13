@@ -351,3 +351,202 @@ Node.js v24.22.3 ran `node --test` with 43 passed, 0 failed, 0 cancelled, 0 skip
 Isolated Chromium 156.0.8078.79 at a local static `/Editlow/` path downloaded an empty backup and a two-client, four-video backup with revision notes. Both files matched the stored JSON exactly. At 390 px width the Dashboard had no horizontal overflow. Failed download initialization, malformed data, missing data and denied storage reads showed errors without additional downloads. Malformed data at startup remained intact. These checks cover the local changes only. The 10F live result predates export.
 
 To verify manually, export from the Dashboard after saving fictional work. Compare the downloaded JSON with the browser’s `editlow` value, then refresh and confirm the same work remains.
+
+## 10G-D — Transactional multi-tab storage (local review candidate, 2026-12-12)
+
+The previous Web Locks and localStorage experiment retained only 174 of 200 clients in a fresh tab. The separate IndexedDB feasibility prototype passed 40 runs. The results below are from the integrated application adapter, independently of that prototype.
+
+- All writes read, validate, transform, store and verify the document in one IndexedDB transaction. Success requires transaction completion. The original legacy JSON is preserved and compared directly against an internal baseline. Export includes only the version-one document.
+- Node.js v24.22.3, `node --test` — 60 passed, 0 failed, 0 cancelled, 0 skipped, 0 todo, 201.476947 ms.
+- Linux Chromium 156.0.8078.79, isolated Playwright contexts on loopback, synthetic data only. The integrated runner exited 0. Batch rounds 1–20 and paced rounds 1–20 each retained 200/200 expected IDs and values after both writers reloaded and in a fresh third tab. Each round reached revision 200. Both round-20 datasets also passed 200 concurrent independent renames each, reaching revision 400. Total stress writes were 8,000 creations and 400 edits with no missing or duplicate IDs.
+- Closing a tab after staging the migration left initialization pending. Concurrent retry copied the original exactly once, preserving nested history and original bytes. Malformed legacy input stayed untouched. An explicit abort after a staged update left the committed document unchanged. A subsequent update survived reload. Changing the legacy copy blocked writes.
+- The UI checks passed for duplicate submission, stale client and video edits, repeated stale save, preserved input and revision draft, Load latest, Dashboard and deadline refresh, concurrent revision appends and unrelated video edits.
+- The separate backup runner passed locally with only the origin and Chromium executable redirected for the test. Two clients, two videos and three revisions matched the version-one download. Both stores remained unchanged by export. No production browser session, personal data or live deployment was used.
+- To reproduce locally, serve the checkout on 127.0.0.1 port 18471 and run `.github/scripts/indexeddb-acceptance.mjs` in an isolated Playwright environment. The optional CHROMIUM_PATH selects an existing browser. No package installation is needed by the application.
+
+This review candidate has no production acceptance result. Storage changes in a legacy tab cannot be transactionally coordinated with IndexedDB. Close old tabs before switching and retain a backup. The release notes describe rollback limitations.
+
+## 10G-D — Legacy divergence and compatible rollback review, 2026-12-12
+
+Starting PR head `844061a8e4055ab93186c5ced626928ffe9773f9`. Local tests used synthetic data in fresh Playwright contexts on Linux. No production or personal data was used. See [recovery and rollback](../docs/storage-recovery.md).
+
+- The mixed-version harness served actual Git blobs from the previous release at a separate path on the same origin. Three independent runs checked a valid legacy rename, paused submissions, retained input, byte-identical separate downloads, interrupted preservation, explicit retry, stale confirmation rejection, unchanged originals, archive access and fresh-tab verification. Closing a tab after archive insertion but before commit left the previous pause and zero new archives. Explicit retry committed exactly one archive. The maintenance simulation removed continuation permission and served the recovery page at all five entry points.
+- Two additional cases ran separately. A legacy revision arrived after the final verification read while the IndexedDB transaction was held open. The committed client survived, the older note stayed separate and further writes paused. Without a pre-existing legacy key the maintenance page left storage untouched. The negative control loaded the actual prior build and observed automatic empty legacy initialization.
+- The maintenance policy passed in simulation. Unrestricted rollback remains unsafe. Serving the old application directly still permits independent writes. No deployment restriction was installed. Neither export is a demonstrated importer for the old release.
+- Node 24.22.3 exercised the changed transaction and recovery paths including simulated quota rejection. The existing integrated browser suite was repeated because the shared transaction backend and post-commit behavior changed. The backup runner was redirected only to loopback and the installed Chromium executable to check the existing export contract. These results do not constitute live verification.
+
+<details>
+<summary>Complete local verification output</summary>
+
+**node**
+
+```text
+✔ creation and renaming reject missing and blank names (10.725634ms)
+✔ creation trims names and assigns distinct string IDs (0.539953ms)
+✔ renaming trims the name and retains the ID without mutating saved data (1.115049ms)
+✔ created and renamed clients survive storage adapter reloads (1.470263ms)
+✔ video titles are required and trimmed (0.629357ms)
+✔ videos require an existing client and lists stay separate (0.453014ms)
+✔ new videos default to Pending with no deadline (0.262415ms)
+✔ video deadlines reject impossible and malformed dates (0.837692ms)
+✔ a new video survives reload with its ID, client and deadline (0.920068ms)
+✔ editing trims titles and preserves identity, client and other videos (0.675504ms)
+✔ editing accepts all four statuses and can clear a deadline (0.411801ms)
+✔ invalid edits and unknown IDs leave the document unchanged (0.580239ms)
+✔ edited video survives storage reload without duplication (0.604607ms)
+✔ revision notes reject blank feedback and missing videos without mutation (0.319958ms)
+✔ revision notes trim text, record UTC and preserve video fields and isolation (0.143997ms)
+✔ three distinct note IDs sort newest first without changing stored order (0.406982ms)
+✔ editing a video preserves revision text, timestamp and ID (0.115713ms)
+✔ an empty dashboard includes all four statuses and a zero total (0.106187ms)
+✔ new videos across clients contribute to Pending and total (0.126551ms)
+✔ dashboard counts follow status changes without modifying video records (0.279457ms)
+✔ invalid stored statuses do not produce misleading counts (0.243121ms)
+✔ deadlines exclude Done and undated videos and show the earliest open deadline first (9.205246ms)
+✔ deadlines preserve ties and mark only dates before local today overdue (0.384659ms)
+✔ deadline list is empty without videos or after clearing and completing dated work (0.492702ms)
+✔ deadline list rejects impossible stored calendar dates (0.351858ms)
+✔ ambiguous IDs never select a client or video for an update (0.451732ms)
+✔ stale client rename reports the latest name without modifying either record (0.622609ms)
+✔ reject stale video title without overwriting the latest version (0.723604ms)
+✔ reject stale video status without overwriting the latest version (0.309226ms)
+✔ reject stale video deadline without overwriting the latest version (0.621395ms)
+✔ missing records and changed video relationships cannot be edited (0.342646ms)
+✔ other records and appended feedback do not invalidate an edit (0.418785ms)
+✔ initial load returns independent empty arrays (3.199961ms)
+✔ browser initialization saves an empty document once (0.649405ms)
+✔ save and reload round-trip a single versioned document (1.682998ms)
+✔ malformed JSON and invalid document shapes are reported and preserved (3.794442ms)
+✔ unsupported stored schema versions are reported and preserved (0.37332ms)
+✔ failed writes throw and leave the prior document intact (0.907663ms)
+✔ failed initialization throws without creating a document (0.559506ms)
+✔ failed reads throw before any write (0.402154ms)
+✔ revision notes survive reload and a failed subsequent write (5.993787ms)
+✔ duplicate client, video and cross-video note IDs block reads and writes (2.339197ms)
+✔ malformed clients and orphaned videos cannot replace saved work (3.963938ms)
+✔ invalid video records, status, dates and note collections are preserved (3.26771ms)
+✔ malformed revision notes and invalid UTC timestamps block writes (2.663418ms)
+✔ export accepts a saved empty version one document without writing (0.253678ms)
+✔ export reads the latest complete document once and preserves the original JSON (2.413895ms)
+✔ export refuses missing or inaccessible storage without initializing it (0.325498ms)
+✔ export refuses incomplete, corrupt and unsupported documents without changing them (0.583088ms)
+✔ simultaneous initialization creates exactly one empty document (0.453265ms)
+✔ queued client and video creations use the previous writer’s committed document (0.595961ms)
+✔ simultaneous unrelated edits both persist in the version one backup (0.620965ms)
+✔ stale writer rejects inside the transaction and the next note still commits (0.47414ms)
+✔ two simultaneous note appends and a video edit preserve every note (0.500624ms)
+✔ a queued update cannot recreate deleted storage or replace corrupt data (0.455805ms)
+✔ migration preserves original bytes, counts and nested history exactly once (0.373948ms)
+✔ invalid, inaccessible or changing migration input leaves initialization retryable (0.843793ms)
+✔ legacy divergence blocks writes but cannot replace authoritative data or prevent export (0.543344ms)
+✔ missing database row cannot silently resurrect a legacy copy (0.200705ms)
+✔ aborted save never notifies another tab (0.482758ms)
+✔ preservation archives both documents without rewriting main or merging records (1.675094ms)
+✔ failed archive commit retains unresolved pause, originals and previous decision (0.880309ms)
+✔ two confirmations cannot commit the same reviewed snapshots twice (0.914084ms)
+✔ removing the legacy key cannot clear a pause or validate an outdated review (0.845103ms)
+✔ an old recovery page cannot accept newer IndexedDB records (0.735783ms)
+✔ a late legacy change aborts before commit or reports a committed warning afterward (1.006265ms)
+✔ a transient legacy event keeps the copy and blocks saving after the key returns to baseline (0.367862ms)
+ℹ tests 67
+ℹ suites 0
+ℹ pass 67
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 184.322777
+```
+
+**mixed**
+
+```text
+Chromium 156.0.8078.79 legacy commit a536d979ac6714fed6bafb9679124986546872f9
+PASS absent database, denied IndexedDB, malformed and incomplete legacy export rejection
+Mixed run 1
+PASS separate old write, pause, two exports, interrupted archive, explicit retry, five maintenance routes, fresh read, repeat divergence
+LIMIT unrestricted legacy build still writes when served directly outside maintenance
+Mixed run 2
+PASS separate old write, pause, two exports, interrupted archive, explicit retry, five maintenance routes, fresh read, repeat divergence
+LIMIT unrestricted legacy build still writes when served directly outside maintenance
+Mixed run 3
+PASS separate old write, pause, two exports, interrupted archive, explicit retry, five maintenance routes, fresh read, repeat divergence
+LIMIT unrestricted legacy build still writes when served directly outside maintenance
+```
+
+**additional**
+
+```text
+Chromium 156.0.8078.79 legacy commit a536d979ac6714fed6bafb9679124986546872f9
+PASS late legacy note during commit, newer client retained, separate note preserved, further saves blocked
+PASS maintenance left absent key untouched, bypass created empty legacy copy and was detected
+```
+
+**results**
+
+```text
+Chromium 156.0.8078.79
+PASS invalid legacy data preserved without initializing an empty document
+PASS interrupted migration, concurrent retry, abort, recovery, reload, exact backup and divergence
+PASS duplicate submit, stale client/video inputs, Load latest, sync, concurrent notes and edits, export
+PASS batch 1 200/200 both reloads + fresh tab, revision 200
+PASS batch 2 200/200 both reloads + fresh tab, revision 200
+PASS batch 3 200/200 both reloads + fresh tab, revision 200
+PASS batch 4 200/200 both reloads + fresh tab, revision 200
+PASS batch 5 200/200 both reloads + fresh tab, revision 200
+PASS batch 6 200/200 both reloads + fresh tab, revision 200
+PASS batch 7 200/200 both reloads + fresh tab, revision 200
+PASS batch 8 200/200 both reloads + fresh tab, revision 200
+PASS batch 9 200/200 both reloads + fresh tab, revision 200
+PASS batch 10 200/200 both reloads + fresh tab, revision 200
+PASS batch 11 200/200 both reloads + fresh tab, revision 200
+PASS batch 12 200/200 both reloads + fresh tab, revision 200
+PASS batch 13 200/200 both reloads + fresh tab, revision 200
+PASS batch 14 200/200 both reloads + fresh tab, revision 200
+PASS batch 15 200/200 both reloads + fresh tab, revision 200
+PASS batch 16 200/200 both reloads + fresh tab, revision 200
+PASS batch 17 200/200 both reloads + fresh tab, revision 200
+PASS batch 18 200/200 both reloads + fresh tab, revision 200
+PASS batch 19 200/200 both reloads + fresh tab, revision 200
+PASS batch 20 200/200 both reloads + fresh tab, revision 200
+PASS batch 20 200/200 both reloads + fresh tab, revision 400
+PASS paced 1 200/200 both reloads + fresh tab, revision 200
+PASS paced 2 200/200 both reloads + fresh tab, revision 200
+PASS paced 3 200/200 both reloads + fresh tab, revision 200
+PASS paced 4 200/200 both reloads + fresh tab, revision 200
+PASS paced 5 200/200 both reloads + fresh tab, revision 200
+PASS paced 6 200/200 both reloads + fresh tab, revision 200
+PASS paced 7 200/200 both reloads + fresh tab, revision 200
+PASS paced 8 200/200 both reloads + fresh tab, revision 200
+PASS paced 9 200/200 both reloads + fresh tab, revision 200
+PASS paced 10 200/200 both reloads + fresh tab, revision 200
+PASS paced 11 200/200 both reloads + fresh tab, revision 200
+PASS paced 12 200/200 both reloads + fresh tab, revision 200
+PASS paced 13 200/200 both reloads + fresh tab, revision 200
+PASS paced 14 200/200 both reloads + fresh tab, revision 200
+PASS paced 15 200/200 both reloads + fresh tab, revision 200
+PASS paced 16 200/200 both reloads + fresh tab, revision 200
+PASS paced 17 200/200 both reloads + fresh tab, revision 200
+PASS paced 18 200/200 both reloads + fresh tab, revision 200
+PASS paced 19 200/200 both reloads + fresh tab, revision 200
+PASS paced 20 200/200 both reloads + fresh tab, revision 200
+PASS paced 20 200/200 both reloads + fresh tab, revision 400
+```
+
+**backup**
+
+```text
+Chromium 156.0.8078.79
+Dashboard HTTP 200
+PASS Dashboard and empty initial storage
+PASS synthetic records after reload
+PASS backup download editlow-backup-2026-12-12T18-14-29-275Z.json
+PASS unchanged IndexedDB and legacy storage
+PASS valid JSON
+PASS schemaVersion 1
+PASS 2 clients, 2 videos, 3 revisions, IDs, relationships and timestamps
+PASS isolated context and download cleanup
+10G-B PASS
+```
+
+</details>

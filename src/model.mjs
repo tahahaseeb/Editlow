@@ -16,6 +16,30 @@ function uniqueRecord(records, id) {
   return matches[0];
 }
 
+export class EditConflict extends Error {
+  constructor(kind, latest) {
+    super('This ' + kind + ' changed in another tab. Your changes were not saved.');
+    this.latest = latest;
+  }
+}
+
+export function renameIfCurrent(data, original, name) {
+  const latest = uniqueRecord(data.clients, original.id);
+  if (!latest) throw new Error('Client no longer exists.');
+  if (latest.name !== original.name) throw new EditConflict('client', latest);
+  return renameClient(data, original.id, name);
+}
+
+export function editIfCurrent(data, original, fields) {
+  const latest = uniqueRecord(data.videos, original.id);
+  if (!latest || latest.clientId !== original.clientId) throw new Error('Video no longer available for this client.');
+  // Concurrent note appends are independent of these editable fields.
+  if (['title', 'status', 'deadline'].some(key => latest[key] !== original[key])) {
+    throw new EditConflict('video', latest);
+  }
+  return editVideo(data, original.id, fields);
+}
+
 export function renameClient(data, id, name) {
   const trimmed = clientName(name);
   if (!uniqueRecord(data.clients, id)) {

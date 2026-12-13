@@ -39,7 +39,18 @@ try {
   context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
-  const snapshot = () => page.evaluate(() => ({ ...localStorage }));
+  const snapshot = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('editlow', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('documents');
+      const row = tx.objectStore('documents').get('main');
+      tx.oncomplete = () => resolve({ document: row.result, legacy: localStorage.getItem('editlow') });
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    };
+  }));
   step = 'production access';
   const response = await page.goto(site);
   console.log('Dashboard HTTP', response.status());
@@ -51,19 +62,31 @@ try {
   const button = page.getByRole('button', { name: 'Export backup', exact: true });
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
   await button.waitFor();
-  assert.deepEqual(JSON.parse((await snapshot()).editlow), { schemaVersion: 1, clients: [], videos: [] });
+  assert.deepEqual(JSON.parse((await snapshot()).document.raw), { schemaVersion: 1, clients: [], videos: [] });
   console.log('PASS', step);
 
   step = 'synthetic records after reload';
   const raw = JSON.stringify(fixture);
-  await page.evaluate(value => localStorage.setItem('editlow', value), raw);
+  await page.evaluate(async data => {
+    const { openDatabase } = await import('./src/indexeddb.mjs');
+    const { createStorage } = await import('./src/storage.mjs');
+    const database = await openDatabase();
+    try {
+      await createStorage(database, () => localStorage.getItem('editlow')).update(current => {
+        if (current.clients.length || current.videos.length) throw new Error('Expected empty test context');
+        return data;
+      });
+    } finally {
+      database.close();
+    }
+  }, fixture);
   const reload = await page.reload();
   assert.ok(reload.ok());
   assert.equal(page.url(), site);
   await button.waitFor();
   assert.equal(await page.locator('.dashboard-counts dd').last().innerText(), '2');
   const before = await snapshot();
-  assert.equal(before.editlow, raw);
+  assert.equal(before.document.raw, raw);
   console.log('PASS', step);
 
   step = 'backup download';
@@ -74,7 +97,7 @@ try {
   const contents = await readFile(await download.path(), 'utf8');
   console.log('PASS', step, filename);
 
-  step = 'unchanged localStorage';
+  step = 'unchanged IndexedDB and legacy storage';
   assert.deepEqual(await snapshot(), before);
   console.log('PASS', step);
   step = 'valid JSON';
