@@ -21,7 +21,7 @@ const server = createServer(async (request, response) => {
   }
 });
 function allowed(file) {
-  return [...pages, 'recovery.html', 'styles.css'].includes(file) || /^src\/[a-z]+\.mjs$/.test(file);
+  return [...pages, 'recovery.html', 'styles.css', 'src/view-refresh.mjs'].includes(file) || /^src\/[a-z]+\.mjs$/.test(file);
 }
 
 const production = process.argv[2] === '--production';
@@ -165,6 +165,19 @@ async function mixed(open) {
   const before = await inspect(current);
   assert.deepEqual(before.row, original);
   assert.equal(before.state.paused, true);
+
+  const readOnlyReview = await open('recovery.html');
+  await readOnlyReview.getByRole('button', { name: 'Remain read-only', exact: true }).press('Enter');
+  const status = readOnlyReview.getByRole('status');
+  assert.equal(await status.textContent(), 'No decision recorded. Both copies are unchanged.');
+  assert.equal(await status.isVisible(), true);
+  assert.equal(await status.evaluate(element => element === document.activeElement), true);
+  assert.equal(await readOnlyReview.locator('form').isHidden(), true);
+  assert.deepEqual(await inspect(readOnlyReview), before);
+  assert.equal(await legacy(readOnlyReview), divergent);
+  await readOnlyReview.close();
+  console.log('PASS Remain read-only moves keyboard focus to the visible status and preserves both copies and the pause');
+
   const interrupted = await open('recovery.html', interruptArchive);
   await download(interrupted, 'Export Current IndexedDB', original.raw);
   await download(interrupted, 'Export Legacy localStorage', divergent);

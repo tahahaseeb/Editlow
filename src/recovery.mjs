@@ -91,6 +91,7 @@ try {
 form.querySelector('[type="button"]').onclick = () => {
   form.hidden = true;
   status.textContent = 'No decision recorded. Both copies are unchanged.';
+  status.focus();
 };
 
 form.onsubmit = async event => {
