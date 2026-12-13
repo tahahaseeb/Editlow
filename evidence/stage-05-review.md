@@ -10,9 +10,13 @@ Stage 5 (Review). Do not add features. Review the whole repository like a strict
 
 ## Model and reasoning effort
 
-Model: [MODEL NAME AS SHOWN IN UI], reasoning effort: [LEVEL AS SHOWN IN UI]. Source: read from the Codex UI by the user (screenshot saved).
+**Actual model and effort — unverified.** The following line is the user-supplied template. Neither its UI attribution nor the existence of a screenshot has been verified.
 
-High effort was the intention because the review required tracing concurrent saves across two storage systems and distinguishing test timing errors from application defects. The placeholders above leave the actual model and effort unverified. We cannot tell whether High was used. Assess the findings by the documented reproductions, fixes and test results.
+```text
+Model: [MODEL NAME AS SHOWN IN UI], reasoning effort: [LEVEL AS SHOWN IN UI]. Source: read from the Codex UI by the user (screenshot saved).
+```
+
+High effort was the intention because the review required tracing concurrent saves across two storage systems and distinguishing test timing errors from application defects. The evidence does not establish whether High was used. Assess the findings by the documented reproductions, fixes and test results.
 
 ## Changes and verification
 
@@ -29,7 +33,7 @@ The Low findings remain open by request. L1 covers repeated revision control nam
 
 ## Local results
 
-Linux, Node.js v24.22.3, Chromium 156.0.8078.79, isolated contexts and synthetic records. Browser runs used loopback only. No live acceptance or deployment was performed.
+Linux, Node.js v24.22.3, Chromium 156.0.8078.79, isolated contexts and synthetic records. Browser runs used loopback only. These pre-merge results cover local execution only.
 
 - `.github/scripts/legacy-recovery-acceptance.mjs` passed the stale download checks, invalid and unavailable source cases, late writes, missing legacy key and three mixed-version rounds including interruption and restricted rollback simulation.
 - `.github/scripts/indexeddb-acceptance.mjs` passed migration, abort, form, narrow layout, synchronization and export checks. All 40 runs retained 200 of 200 clients in both reloaded tabs and a fresh tab. Both update rounds reached revision 400.
@@ -47,3 +51,9 @@ Linux, Node.js v24.22.3, Chromium 156.0.8078.79, isolated contexts and synthetic
 ℹ todo 0
 ℹ duration_ms 151.767936
 ```
+
+## Final review before integration
+
+On 13 December 2026 the application, tests and automation at `89a9aeb` matched the locally tested `929ae17` tree for those paths. [PR CI](https://github.com/tahahaseeb/Editlow/actions/runs/49078330415) passed. Additional isolated Chromium checks on loopback forced read failures after opening recovery. Both the IndexedDB and legacy buttons reported failure without downloading stale data. A failed Load latest read kept the typed client name and restored focus to the name field.
+
+See [PR #7](https://github.com/tahahaseeb/Editlow/pull/7) for the integration and deployment record.
