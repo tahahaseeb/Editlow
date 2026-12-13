@@ -36,7 +36,7 @@ jobs:
           # Read the committed blob directly to avoid Windows CRLF conversion.
           git cat-file blob "$GITHUB_SHA:.github/scripts/editlow-10f.mjs" > "$dir/editlow-10f.mjs"
           cd "$dir"
-          echo 'f75335716650524b735b690cfa5dc9f5d282b35e943a0cc37b866059b2abd9bc  editlow-10f.mjs' | sha256sum -c -
+          echo '087a74883253e77fec1236ab60564d0e0bece5c2cb5faa83e4cfc7af9d76bfd3  editlow-10f.mjs' | sha256sum -c -
           npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.62.1
           node node_modules/playwright/cli.js install chromium
       - name: Run AC-01 through AC-05 against GitHub Pages
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           cd "$(cygpath -u "$RUNNER_TEMP")/editlow-10f"
           echo "Workflow commit $GITHUB_SHA"
-          echo 'f75335716650524b735b690cfa5dc9f5d282b35e943a0cc37b866059b2abd9bc  editlow-10f.mjs' | sha256sum -c -
+          echo '087a74883253e77fec1236ab60564d0e0bece5c2cb5faa83e4cfc7af9d76bfd3  editlow-10f.mjs' | sha256sum -c -
           status=0
           node editlow-10f.mjs 2>&1 | tee live.log || status=$?
           echo "Runner exit code $status"

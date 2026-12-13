@@ -74,7 +74,7 @@ Use a browser served over local HTTP to verify navigation, form labels and keybo
 
 1. After the tests pass, configure the public repository’s GitHub Pages source to deploy from the root of `main`. Serve the static files directly under the repository path. [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 2. Open the Pages URL from repository settings in a fresh browser profile. Check that assets load and verify creation, status changes, revision notes, dashboard counts, deadline ordering, and persistence after reload.
-3. Record the deployed URL in the README and document that saved work stays in that browser’s storage. If a release breaks, revert the offending commit and verify the redeployed site.
+3. Record the deployed URL in the README and document that saved work stays in that browser’s storage. The original revert procedure is superseded after IndexedDB migration. Follow the [compatible recovery procedure](storage-recovery.md), never redeploy the writable localStorage build, and verify the served version and saved records.
 
 ## Automate
 

@@ -119,6 +119,31 @@ function interruptArchive() {
   };
 }
 
+async function staleDownloads(open) {
+  const old = await open('old/clients.html');
+  await add(old, 'Demo Studio A');
+  const current = await open('clients.html');
+  await current.waitForSelector('#client-form [type=submit]:enabled');
+  const review = await open('recovery.html');
+  await review.waitForSelector('text=Export Current IndexedDB');
+  const unexpected = [];
+  review.on('download', file => unexpected.push(file.suggestedFilename()));
+  await add(current, 'Demo Studio B');
+  await review.click('text=Export Current IndexedDB');
+  await review.waitForSelector('[role=status]:has-text("Saved copy changed")');
+  await review.reload();
+  await review.waitForSelector('[role=status]:has-text("No unresolved")');
+  await add(old, 'Demo Studio B');
+  await review.click('text=Export Legacy localStorage');
+  await review.waitForSelector('[role=status]:has-text("Saved copy changed")');
+  await review.close();
+  assert.deepEqual(unexpected, []);
+  const fresh = await open('recovery.html');
+  await download(fresh, 'Export Current IndexedDB', (await inspect(current)).row.raw);
+  await download(fresh, 'Export Legacy localStorage', await legacy(old));
+  console.log('PASS stale downloads refused and refreshed exports match each live source');
+}
+
 async function mixed(open) {
   const old = await open('old/clients.html');
   await add(old, 'Demo Studio A');
@@ -325,6 +350,7 @@ try {
     throw new Error(reason);
   }
   console.log('Historical tab uses pinned Git assets. Restricted rollback is simulated in the browser only.');
+  await isolated(staleDownloads);
   await isolated(lateWrite);
   await isolated(noLegacy);
   await isolated(unavailable);

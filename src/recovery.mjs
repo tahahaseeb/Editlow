@@ -23,8 +23,14 @@ function showCopy(container, source, label, raw, problem) {
 
   const button = document.createElement('button');
   button.textContent = 'Export ' + label;
-  button.addEventListener('click', () => {
+  button.addEventListener('click', async () => {
     try {
+      // Historical copies are fixed. Live downloads must match the reviewed bytes.
+      if ((source === 'current' && (await storage.inspect()).row?.raw !== raw) ||
+          (source === 'legacy' && readLegacy() !== raw)) {
+        status.textContent = 'Saved copy changed. Reload recovery and review it before downloading.';
+        return;
+      }
       const link = document.createElement('a');
       const url = URL.createObjectURL(new Blob([raw], { type: 'application/json;charset=utf-8' }));
       link.href = url;

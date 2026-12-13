@@ -75,7 +75,7 @@ try {
   async function open(letter) {
     await nav('Clients');
     await p.getByRole('link',{name:studio(letter),exact:true}).click();
-    await loc('#video-form').waitFor();
+    await loc('#video-form [type=submit]:enabled').waitFor();
     check(await loc('h1').innerText(),studio(letter)+' videos');
   }
   async function edit(n,status,date) {
@@ -84,6 +84,11 @@ try {
     if (date !== undefined) await loc('[name=deadline]').fill(date);
     await loc('#video-form [type=submit]').click();
     await loc('#video-form').getByText('Add video',{exact:true}).waitFor();
+  }
+  // Page load can finish before the IndexedDB snapshot has rendered.
+  async function reloadVideos() {
+    await p.reload();
+    await loc('#video-form [type=submit]:enabled').waitFor();
   }
   async function details(n) {
     const item = card(n).locator('small');
@@ -100,6 +105,7 @@ try {
     for (const letter of ['A','B']) {
       await loc('#client-name').fill(studio(letter));
       await loc('#client-form [type=submit]').click();
+      await rows.getByRole('link',{name:studio(letter),exact:true}).waitFor();
     }
     check((await visibleTexts(rows.locator('a'))).sort(),[studio('A'),studio('B')]);
     const groups = [['A',[1,2]],['B',[3,4]]];
@@ -108,12 +114,13 @@ try {
       for (const n of ids) {
         await loc('[name=title]').fill(title(n));
         await loc('#video-form [type=submit]').click();
+        await card(n).waitFor();
       }
       check((await visibleTexts(loc('ul[data-ready] > li > span'))).sort(),ids.map(title));
     }
     for (const [letter,ids] of groups) {
       await open(letter);
-      await p.reload();
+      await reloadVideos();
       check(await loc('h1').innerText(),studio(letter)+' videos');
       check((await visibleTexts(loc('ul[data-ready] > li > span'))).sort(),ids.map(title));
     }
@@ -123,7 +130,7 @@ try {
     check(await details(1),'Pending · No deadline');
     for (const status of ['Editing','Revision','Done','Pending']) {
       await edit(1,status);
-      await p.reload();
+      await reloadVideos();
       check(await details(1),status+' · No deadline');
     }
   });
@@ -135,8 +142,9 @@ try {
       if (note !== notes[0]) await p.waitForTimeout(1100);
       await video.locator('textarea').fill(note);
       await video.getByRole('button',{name:'Add note'}).click();
+      await video.locator('ol').getByText(note,{exact:true}).waitFor();
     }
-    await p.reload();
+    await reloadVideos();
     if (!await video.locator('details').evaluate(d=>d.open)) await video.locator('summary').click();
     const history = video.locator('ol li');
     check(await history.count(),3);
@@ -196,15 +204,16 @@ try {
     await open('A');
     await edit(1,'Editing',tomorrow);
     await edit(2,'Editing',yesterday);
-    await p.reload();
+    await reloadVideos();
     check([await details(1),await details(2)],['Editing · '+tomorrow,'Editing · '+yesterday]);
     await open('B');
     await edit(4,'Done',today);
-    await p.reload();
+    await reloadVideos();
     check(await details(3),'Revision · No deadline');
     check(await details(4),'Done · '+today);
     await nav('Deadlines');
     await p.reload();
+    await rows.first().waitFor();
     if ((await dates())[1]!==today) throw Error('Local date changed during test. Rerun.');
     check(await rows.count(),2);
     for (const [index,n,date] of [[0,2,yesterday],[1,1,tomorrow]]) {
