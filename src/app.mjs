@@ -141,14 +141,27 @@ function setupBackupExport(storage) {
   });
 }
 
+// Rebuilding a sorted list can move a row. Match its ID and action, not its index.
+function clearRows() {
+  const active = document.activeElement;
+  const id = readyState.contains(active) ? active.closest('li')?.dataset.recordId : undefined;
+  readyState.replaceChildren();
+  return () => {
+    if (id === undefined) return;
+    const row = Array.from(readyState.children).find(item => item.dataset.recordId === id);
+    row?.querySelector(active.tagName === 'BUTTON' ? 'button' : 'a')?.focus();
+  };
+}
+
 function renderDeadlines(data) {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
   const entries = deadlineList(data, `${now.getFullYear()}-${month}-${day}`);
-  readyState.replaceChildren();
+  const restoreFocus = clearRows();
   for (const { id, clientId, title, clientName, deadline, overdue } of entries) {
     const row = document.createElement('li');
+    row.dataset.recordId = id;
     const link = document.createElement('a');
     link.href = 'videos.html?' + new URLSearchParams({ clientId, videoId: id });
     link.textContent = title;
@@ -167,6 +180,7 @@ function renderDeadlines(data) {
   }
   storageError.textContent = '';
   showListState(entries);
+  restoreFocus();
 }
 
 function renderDashboard(data) {
@@ -252,9 +266,10 @@ function setupClients(form, storage, clients) {
 
   function render(records) {
     showListState(records);
-    readyState.replaceChildren();
+    const restoreFocus = clearRows();
     for (const client of records) {
       const row = document.createElement('li');
+      row.dataset.recordId = client.id;
       const name = document.createElement('a');
       name.href = 'videos.html?clientId=' + encodeURIComponent(client.id);
       name.textContent = client.name;
@@ -265,6 +280,7 @@ function setupClients(form, storage, clients) {
       row.append(name, rename);
       readyState.append(row);
     }
+    restoreFocus();
   }
 
   cancel.addEventListener('click', () => edit(null));

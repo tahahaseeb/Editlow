@@ -204,6 +204,12 @@ async function forms(open) {
   });
   await b.waitForSelector('text=Demo Studio A');
   assert.equal(JSON.parse((await read(b)).raw).clients.length, 1);
+  const rename = b.getByRole('button', { name: 'Rename Demo Studio A' });
+  await rename.focus();
+  const oldButton = await rename.elementHandle();
+  await b.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await b.waitForFunction(button => !button.isConnected, oldButton);
+  assert.ok(await rename.evaluate(button => document.activeElement === button));
   for (const page of [a, b]) await page.click('text=Rename');
   await b.fill('#client-name', 'Demo Studio A ');
   await a.fill('#client-name', 'Demo Studio B');
