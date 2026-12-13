@@ -57,3 +57,16 @@ Linux, Node.js v24.22.3, Chromium 156.0.8078.79, isolated contexts and synthetic
 On 13 December 2026 the application, tests and automation at `89a9aeb` matched the locally tested `929ae17` tree for those paths. [PR CI](https://github.com/tahahaseeb/Editlow/actions/runs/49078330415) passed. Additional isolated Chromium checks on loopback forced read failures after opening recovery. Both the IndexedDB and legacy buttons reported failure without downloading stale data. A failed Load latest read kept the typed client name and restored focus to the name field.
 
 See [PR #7](https://github.com/tahahaseeb/Editlow/pull/7) for the integration and deployment record.
+
+## Production verification
+
+Stage 5 completed on 13 December 2026 UTC. [PR #7](https://github.com/tahahaseeb/Editlow/pull/7) merged reviewed head `a3e05ac5dacf410e481f88f1471e05a3971c091d` into main as `5d7ab67654b079c799470ddfb99efe87f0bfda58`. The Git trees matched. The final PR correction clarified the unverified model template and recorded failure checks. The model and reasoning effort remain unverified.
+
+| Source | Verified result |
+| --- | --- |
+| [Final PR CI](https://github.com/tahahaseeb/Editlow/actions/runs/49083543564) and [main CI](https://github.com/tahahaseeb/Editlow/actions/runs/49083564041) | Both succeeded. The 67-test count above is from the local run. |
+| [Pages run 49083562789](https://github.com/tahahaseeb/Editlow/actions/runs/49083562789) and [deployment 8509160940](https://api.github.com/repos/tahahaseeb/Editlow/deployments/8509160940) | Successful deployment of the merge SHA to [Editlow](https://tahahaseeb.github.io/Editlow/). |
+| [Windows live job 150983989593](https://github.com/tahahaseeb/Editlow/actions/runs/49083628459/job/150983989593) | SUCCESS. The work branch fast-forwarded to the release SHA for the required branch check. The workflow verified the pinned script and required LIVE 5/5 PASS for client associations, status persistence, revision ordering, dashboard counts and deadlines. |
+| [Windows recovery job 150983994980](https://github.com/tahahaseeb/Editlow/actions/runs/49083630121/job/150983994980) | SUCCESS. Deployment verification, candidate recovery, production recovery and production export all ran and passed on the merge SHA. |
+
+GitHub reported successful steps on windows-2025. The [recovery runner](https://github.com/tahahaseeb/Editlow/blob/5d7ab67654b079c799470ddfb99efe87f0bfda58/.github/scripts/legacy-recovery-acceptance.mjs) requires stale live downloads to be refused, refreshed copies to match, and interrupted archives to leave both originals intact. It simulates restricted rollback in the browser and checks that the legacy build can still write if served directly. The runners used synthetic records in isolated contexts and treat cleanup failure as a failed run. Focus and reflow checks remain local evidence.
