@@ -141,3 +141,54 @@ export function deadlineList(data, today) {
     })
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }
+
+export function searchWorkspace(data, query, clientsOnly = false) {
+  const term = query.trim().toLowerCase();
+  const clients = data.clients
+    .filter(client => client.name.toLowerCase().includes(term))
+    .map(client => ({ name: client.name, clientId: client.id }));
+  if (clientsOnly) return clients;
+  const names = new Map(data.clients.map(client => [client.id, client.name]));
+  const videos = data.videos
+    .filter(video => video.title.toLowerCase().includes(term))
+    .map(video => ({
+      name: video.title, clientId: video.clientId, videoId: video.id, clientName: names.get(video.clientId),
+    }));
+  return [...clients, ...videos];
+}
+
+// Revision notes are the only saved events with timestamps.
+export function recentActivity(data, limit = 4) {
+  const notes = data.videos.flatMap(video => video.revisionNotes.map(note => ({
+    text: note.text, createdAt: note.createdAt, title: video.title, clientId: video.clientId, videoId: video.id,
+  })));
+  return newestNotes(notes).slice(0, limit);
+}
+
+export function calendarDate(date) {
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+// Use local calendar days, including today. Multiple notes on a day count once.
+export function revisionActivity(data, today, days) {
+  if (![7, 30, 90].includes(days)) throw new RangeError('Unsupported date range.');
+  const active = new Set();
+  for (const video of data.videos) {
+    for (const note of video.revisionNotes) {
+      if (Date.parse(note.createdAt) <= today.getTime()) active.add(calendarDate(new Date(note.createdAt)));
+    }
+  }
+  const dates = Array.from({ length: days }, (_, i) =>
+    calendarDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - days + 1 + i)));
+  function percent(range) {
+    return Math.round(100 * range.filter(date => active.has(date)).length / range.length);
+  }
+  const buckets = Array.from({ length: 7 }, (_, i) => {
+    const range = dates.slice(Math.floor(i * days / 7), Math.floor((i + 1) * days / 7));
+    return { start: range[0], end: range.at(-1), percent: percent(range) };
+  });
+  return { percent: percent(dates), buckets };
+}

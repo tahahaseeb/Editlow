@@ -12,9 +12,11 @@ const server = createServer(async (request, response) => {
   try {
     const path = new URL(request.url, 'http://localhost').pathname;
     const file = path.slice(1) || 'index.html';
-    if (!allowed(file)) throw new Error('Unknown asset');
+    const artwork = file === 'mark.svg' || file === 'landscape.svg';
+    if (!artwork && !allowed(file)) throw new Error('Unknown asset');
     const body = await readFile(file);
-    const type = file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
+    const type = artwork ? 'image/svg+xml' :
+      file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
     response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store' }).end(body);
   } catch {
     response.writeHead(404).end();

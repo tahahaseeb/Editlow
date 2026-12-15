@@ -4,28 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Deadlines | Editlow</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="src/app.mjs"></script>
 </head>
-<body>
+<body data-page="deadlines">
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrapper header-inner">
-      <span class="wordmark">Editlow</span>
-      <nav aria-label="Main">
-        <a href="index.html">Dashboard</a>
-        <a href="clients.html">Clients</a>
-        <a href="deadlines.html" aria-current="page">Deadlines</a>
-      </nav>
-    </div>
-  </header>
   <main class="wrapper" id="main" tabindex="-1">
-    <h1>Deadlines</h1>
+    <div class="page-heading">
+      <h1>Deadlines</h1>
+      <button class="primary" data-choose-client><i data-icon="plus"></i>Add video</button>
+    </div>
+    <p class="subtitle">Open videos in due date order. Completed videos and videos without a deadline stay off this list.</p>
     <p data-storage-status role="status">Open Editlow over local HTTP to load saved work.</p>
     <p data-storage-error role="alert"></p>
-    <ul class="deadline-list" data-ready hidden aria-label="Open video deadlines"></ul>
-    <p data-empty="videos" hidden>No open videos with deadlines.</p>
-    <p>Saved work stays in this browser on this site.</p>
+    <ul class="records deadline-list" data-ready hidden aria-label="Open video deadlines"></ul>
+    <div class="panel empty" data-empty="videos" hidden>
+      <i data-icon="calendarCheck"></i>
+      <h2>No open videos with deadlines</h2>
+      <p>Choose a video and set a deadline to track it here.</p>
+      <a href="videos.html">View videos<i data-icon="arrow"></i></a>
+    </div>
   </main>
 </body>
 </html>
