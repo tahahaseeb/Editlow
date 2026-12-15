@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 240" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="satin" x1="0" y1=".6" x2="1" y2=".4">
+      <stop stop-color="#150576" stop-opacity="0"/><stop offset=".17" stop-color="#2924cc" stop-opacity=".35"/>
+      <stop offset=".35" stop-color="#6426ff" stop-opacity=".48"/><stop offset=".51" stop-color="#2a02a8" stop-opacity=".12"/>
+      <stop offset=".77" stop-color="#531aff" stop-opacity=".72"/><stop offset="1" stop-color="#270198" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="silk" x1="0" y1=".55" x2=".96" y2=".18">
+      <stop stop-color="#1525de" stop-opacity="0"/><stop offset=".14" stop-color="#3b46ff" stop-opacity=".75"/>
+      <stop offset=".25" stop-color="#3d0bd9" stop-opacity=".33"/><stop offset=".36" stop-color="#480eff" stop-opacity=".7"/>
+      <stop offset=".43" stop-color="#a278ff"/><stop offset=".48" stop-color="#581aff" stop-opacity=".56"/>
+      <stop offset=".63" stop-color="#170a79"/><stop offset=".76" stop-color="#6b2cff"/>
+      <stop offset=".87" stop-color="#b39aff"/><stop offset="1" stop-color="#3f00ff" stop-opacity=".2"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#130c73" stop-opacity="0"/><stop offset=".24" stop-color="#3730ff"/><stop offset=".39" stop-color="#d5c7ff"/>
+      <stop offset=".46" stop-color="#7654ff"/><stop offset=".72" stop-color="#380ac6"/>
+      <stop offset=".87" stop-color="#d1adff"/><stop offset="1" stop-color="#5b00ff" stop-opacity=".05"/>
+    </linearGradient>
+    <filter id="haze" x="-.4" y="-1" width="1.8" height="3"><feGaussianBlur stdDeviation="26"/></filter>
+    <filter id="blur" x="-.2" y="-1" width="1.4" height="3"><feGaussianBlur stdDeviation="6"/></filter>
+    <path id="crest" d="M10 218C196 244 155 182 365 147S628 212 841 -9L933 -25C749 208 614 108 386 144C135 179 229 275 10 218Z"/>
+    <path id="ray" d="M0 212C184 247 249 144 414 141S603 205 799 31Q893 -41 1030 -55"/>
+    <linearGradient id="fade">
+      <stop stop-color="black"/><stop offset=".14" stop-color="white"/>
+      <stop offset=".88" stop-color="white"/><stop offset="1" stop-color="black"/>
+    </linearGradient>
+    <mask id="blend"><rect width="1100" height="240" fill="url(#fade)"/></mask>
+  </defs>
+  <g mask="url(#blend)">
+  <g filter="url(#haze)" opacity=".55">
+    <path fill="#3b09da" d="M285 160Q655 196 725 -50L959 -48Q663 176 285 160"/>
+    <use href="#ray" stroke="#330fff" stroke-width="41" fill="none"/>
+  </g>
+  <path fill="url(#satin)" opacity=".52" d="M0 110C296 54 341 238 606 111S971 207 1100 59C844 166 824 -55 654 37S151 158 0 110"/>
+  <path fill="url(#satin)" d="M0 221C262 244 143 57 376 132C547 189 635 35 715-34H1104C849-3 708 294 521 180C285 42 261 253 0 221"/>
+  <path fill="url(#satin)" stroke="url(#edge)" stroke-width=".6" d="M26 217C227 265 313 78 512 173S767 106 898 91Q959 83 1089 111C792 59 810 190 581 146S161 273 26 217"/>
+  <use href="#crest" filter="url(#blur)" fill="#6022ff" opacity=".72"/>
+  <use href="#crest" fill="url(#silk)" stroke="url(#edge)" stroke-width="1"/>
+  <path fill="url(#silk)" d="M379 144C728 124 600 195 904 -40L1060 -40C799 8 790 149 613 142Q492 134 379 144"/>
+  <use href="#ray" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+  <path fill="none" stroke="url(#edge)" d="M0 196C207 252 359 87 530 178S715 100 919 90" opacity=".55"/>
+  </g>
+</svg>

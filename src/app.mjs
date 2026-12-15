@@ -1,4 +1,6 @@
-import { deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameIfCurrent, createVideo, editIfCurrent, EditConflict, videoStatuses, videosForClient } from './model.mjs';
+import { icon, setupWorkspace, videoUrl } from './workspace.mjs';
+import { calendarDate, deadlineList, addRevisionNote, newestNotes, createClient, renameIfCurrent, createVideo, editIfCurrent, EditConflict, videoStatuses, videosForClient } from './model.mjs';
+import { setupDashboard, showRequest } from './dashboard.mjs';
 import { openDatabase } from './indexeddb.mjs';
 import { createStorage, STORAGE_KEY, LegacyConflict } from './storage.mjs';
 
@@ -16,6 +18,17 @@ let paused = true;
 
 function setPause(problem, saved = false) {
   paused = Boolean(problem);
+  document.querySelector('[data-local]').textContent = paused ? 'Editing paused' : 'This browser';
+  document.body.dataset.storage = paused ? 'paused' : 'ready';
+  if (document.querySelector('.data-strip')) {
+    const conflict = problem instanceof LegacyConflict;
+    document.querySelector('[data-database]').textContent = paused ? 'Editing paused' : 'IndexedDB connected';
+    document.querySelector('[data-recovery]').textContent = conflict ? 'Review conflicting copies' :
+      paused ? 'Review saved copies' : 'No conflicts detected';
+    if (document.querySelector('#export-backup').hidden) {
+      document.querySelector('[data-export]').textContent = 'Backup unavailable';
+    }
+  }
   storageStatus.hidden = !paused;
   storageStatus.textContent = paused ? (saved ? 'Saved. ' : '') + 'Editing paused. ' : '';
   if (paused) storageStatus.append(recoveryLink);
@@ -25,6 +38,7 @@ function setPause(problem, saved = false) {
   }
 }
 
+const updateWorkspace = setupWorkspace();
 storageStatus.textContent = 'Checking saved data…';
 
 try {
@@ -39,6 +53,7 @@ try {
   let render;
   function display(snapshot) {
     if (snapshot.revision < revision) return;
+    updateWorkspace(snapshot.data);
     render(snapshot.data);
     revision = snapshot.revision;
   }
@@ -60,16 +75,33 @@ try {
   const initial = await browserStorage.initialize();
   const data = initial.data;
   revision = initial.revision;
+  updateWorkspace(data);
   const clientForm = document.querySelector('#client-form');
   const videoForm = document.querySelector('#video-form');
   if (clientForm) {
-    render = setupClients(clientForm, browserStorage, data.clients);
+    render = setupClients(clientForm, browserStorage, data);
+    if (location.hash === '#client-name') clientForm.querySelector('input').focus();
   } else if (videoForm) {
-    render = setupVideos(videoForm, browserStorage, data);
+    const params = new URLSearchParams(location.search);
+    if (params.has('clientId') || params.has('videoId')) {
+      document.querySelector('.back').hidden = false;
+      render = setupVideos(videoForm, browserStorage, data);
+      if (location.hash === '#video-form') videoForm.elements.title.focus();
+    } else {
+      document.querySelector('[data-choose-client]').hidden = false;
+      document.querySelector('.subtitle').hidden = false;
+      readyState.classList.add('all-videos');
+      render = renderAllVideos;
+      render(data);
+    }
   } else {
-    render = readyState.matches('.deadline-list') ? renderDeadlines : renderDashboard;
+    if (readyState.matches('.deadline-list')) {
+      render = renderDeadlines;
+    } else {
+      render = setupDashboard();
+      setupBackupExport(browserStorage);
+    }
     render(data);
-    if (render === renderDashboard) setupBackupExport(browserStorage);
   }
 
   let refreshId = 0;
@@ -110,6 +142,8 @@ function setupBackupExport(storage) {
   const button = document.querySelector('#export-backup');
   const status = document.querySelector('[data-backup-status]');
   const error = document.querySelector('[data-backup-error]');
+  const summary = document.querySelector('[data-export]');
+  summary.textContent = 'JSON export available';
   button.hidden = false;
   button.addEventListener('click', async () => {
     status.textContent = '';
@@ -118,6 +152,7 @@ function setupBackupExport(storage) {
     try {
       json = await storage.exportBackup();
     } catch (problem) {
+      summary.textContent = 'Backup unavailable';
       error.textContent = 'Backup unavailable. ' + problem.message;
       return;
     }
@@ -131,8 +166,11 @@ function setupBackupExport(storage) {
       link.download = 'editlow-backup-' + stamp + '.json';
       link.href = url;
       link.click();
-      status.textContent = 'Download requested. Check your browser’s downloads for the backup.';
+      showRequest(new Date());
+      summary.textContent = 'Download requested';
+      status.textContent = 'Download requested. Check your browser’s downloads and keep the unencrypted JSON file private.';
     } catch {
+      summary.textContent = 'Download failed';
       error.textContent = 'Editlow could not start the backup download.';
     } finally {
       // Allow the browser to start reading the file before releasing the URL.
@@ -154,23 +192,20 @@ function clearRows() {
 }
 
 function renderDeadlines(data) {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const entries = deadlineList(data, `${now.getFullYear()}-${month}-${day}`);
+  const entries = deadlineList(data, calendarDate(new Date()));
   const restoreFocus = clearRows();
   for (const { id, clientId, title, clientName, deadline, overdue } of entries) {
     const row = document.createElement('li');
     row.dataset.recordId = id;
     const link = document.createElement('a');
-    link.href = 'videos.html?' + new URLSearchParams({ clientId, videoId: id });
+    link.href = videoUrl(clientId, id);
     link.textContent = title;
     const client = document.createElement('span');
     client.textContent = clientName;
     const date = document.createElement('time');
     date.dateTime = deadline;
     date.textContent = deadline;
-    row.append(link, client, date);
+    row.append(icon('calendar'), link, client, date);
     if (overdue) {
       const marker = document.createElement('strong');
       marker.textContent = 'Overdue';
@@ -183,21 +218,29 @@ function renderDeadlines(data) {
   restoreFocus();
 }
 
-function renderDashboard(data) {
-  const counts = dashboardCounts(data);
-  readyState.replaceChildren();
-  for (const [label, count] of Object.entries(counts)) {
-    const group = document.createElement('div');
-    const term = document.createElement('dt');
-    const value = document.createElement('dd');
-    term.textContent = label;
-    value.textContent = count;
-    group.append(term, value);
-    readyState.append(group);
+function renderAllVideos(data) {
+  const names = new Map(data.clients.map(client => [client.id, client.name]));
+  const restoreFocus = clearRows();
+  for (const video of data.videos) {
+    const item = document.createElement('li');
+    item.dataset.recordId = video.id;
+    const name = document.createElement('a');
+    name.href = videoUrl(video.clientId, video.id);
+    name.textContent = video.title;
+    const client = document.createElement('span');
+    client.textContent = names.get(video.clientId);
+    const details = document.createElement('small');
+    setDetails(details, video);
+    item.append(icon('video'), name, client, details);
+    readyState.append(item);
   }
-  storageError.textContent = '';
-  emptyState.hidden = data.videos.length > 0;
-  readyState.hidden = false;
+  showListState(data.videos);
+  restoreFocus();
+}
+
+function setDetails(details, video) {
+  details.dataset.status = video.status;
+  details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
 }
 
 function showListState(records) {
@@ -247,7 +290,7 @@ function protectForm(form, save, loadLatest) {
   });
 }
 
-function setupClients(form, storage, clients) {
+function setupClients(form, storage, data) {
   const input = form.querySelector('input');
   const submit = form.querySelector('[type="submit"]');
   const cancel = form.querySelector('[type="button"]');
@@ -264,20 +307,25 @@ function setupClients(form, storage, clients) {
     input.select();
   }
 
-  function render(records) {
+  function render({ clients: records, videos }) {
+    const counts = new Map();
+    for (const { clientId } of videos) counts.set(clientId, (counts.get(clientId) || 0) + 1);
     showListState(records);
     const restoreFocus = clearRows();
     for (const client of records) {
       const row = document.createElement('li');
       row.dataset.recordId = client.id;
       const name = document.createElement('a');
-      name.href = 'videos.html?clientId=' + encodeURIComponent(client.id);
+      name.href = videoUrl(client.id);
       name.textContent = client.name;
       const rename = document.createElement('button');
       rename.textContent = 'Rename';
       rename.setAttribute('aria-label', 'Rename ' + client.name);
       rename.addEventListener('click', () => { if (!form.inert) edit(client); });
-      row.append(name, rename);
+      const total = counts.get(client.id) || 0;
+      const summary = document.createElement('small');
+      summary.textContent = total + (total === 1 ? ' video' : ' videos');
+      row.append(icon('users'), name, summary, rename);
       readyState.append(row);
     }
     restoreFocus();
@@ -297,9 +345,9 @@ function setupClients(form, storage, clients) {
     edit(latest);
   });
 
-  render(clients);
+  render(data);
   form.hidden = false;
-  return current => render(current.clients);
+  return render;
 }
 
 function setupVideos(form, storage, data) {
@@ -356,13 +404,13 @@ function setupVideos(form, storage, data) {
         const edit = document.createElement('button');
         edit.textContent = 'Edit Video';
         const notes = revisionPanel(video, storage);
-        element.append(name, details, edit, notes.panel);
+        element.append(icon('video'), name, details, edit, notes.panel);
         readyState.append(element);
         rows.set(video.id, { element, name, details, edit, notes });
       }
       const { name, details, edit, notes } = rows.get(video.id);
       name.textContent = video.title;
-      details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
+      setDetails(details, video);
       edit.setAttribute('aria-label', 'Edit Video: ' + video.title);
       edit.onclick = () => { if (!form.inert) setEditor(video); };
       notes.update(video);
@@ -386,8 +434,16 @@ function setupVideos(form, storage, data) {
   form.hidden = false;
   if (params.has('videoId')) {
     const target = videosForClient(data, clientId).find(video => video.id === params.get('videoId'));
-    if (target) setEditor(target);
-    else error.textContent = 'Video not found for this client.';
+    if (!target) {
+      error.textContent = 'Video not found for this client.';
+    } else if (location.hash === '#notes') {
+      const panel = rows.get(target.id).notes.panel;
+      panel.open = true;
+      panel.querySelector('summary').focus();
+    } else {
+      setEditor(target);
+      if (location.hash === '#deadline') deadline.focus();
+    }
   }
   return render;
 }

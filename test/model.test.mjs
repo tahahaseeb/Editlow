@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EditConflict, renameIfCurrent, editIfCurrent, deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
+import { revisionActivity, recentActivity, searchWorkspace, EditConflict, renameIfCurrent, editIfCurrent, deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 import { memoryStorage } from '../test-support/database.mjs';
@@ -341,4 +341,67 @@ test('other records and appended feedback do not invalidate an edit', () => {
   const edited = editIfCurrent(withNote, original, { ...original, status: 'Done' });
   assert.deepEqual(edited.videos[0], { ...withNote.videos[0], status: 'Done' });
   assert.deepEqual(edited.clients, latest.clients);
+});
+
+test('workspace search trims queries, matches names and titles, and keeps each client association', () => {
+  let data = createClient(createClient(emptyData(), 'Demo Studio A'), 'Demo Studio B');
+  const [first, second] = data.clients;
+  data = createVideo(createVideo(data, first.id, 'Sample Cut 1'), second.id, 'Sample Cut 1');
+  assert.deepEqual(searchWorkspace(data, ' CUT 1 '), data.videos.map((video, index) => ({
+    name: video.title, videoId: video.id, clientId: video.clientId, clientName: data.clients[index].name,
+  })));
+  assert.deepEqual(searchWorkspace(data, 'studio b'), [{ name: second.name, clientId: second.id }]);
+  assert.equal(searchWorkspace(data, '').length, 4);
+  assert.equal(searchWorkspace(data, '', true).length, 2);
+  assert.deepEqual(searchWorkspace(data, 'cut', true), []);
+  assert.deepEqual(searchWorkspace(emptyData(), ''), []);
+});
+
+test('recent activity includes only the four newest saved notes across videos, without changing history', () => {
+  let data = createClient(emptyData(), 'Demo Studio A');
+  const clientId = data.clients[0].id;
+  data = createVideo(createVideo(data, clientId, 'Sample Cut 1'), clientId, 'Sample Cut 2');
+  assert.deepEqual(recentActivity(data), []);
+  for (const n of [1, 4, 2, 5, 3]) {
+    data = addRevisionNote(data, data.videos[n % 2].id, 'Note ' + n, new Date(1000 * n));
+  }
+  const before = structuredClone(data);
+  assert.deepEqual(recentActivity(data), [5, 4, 3, 2].map(n => ({
+    text: 'Note ' + n, createdAt: new Date(1000 * n).toISOString(),
+    videoId: data.videos[n % 2].id, title: data.videos[n % 2].title, clientId,
+  })));
+  assert.deepEqual(data, before);
+});
+
+test('productivity counts distinct local days, excludes future and out-of-range notes', () => {
+  const today = new Date(2026, 0, 3, 12);
+  const note = (date, hour) => ({ createdAt: new Date(2026, 0, date, hour).toISOString() });
+  const data = { videos: [
+    { revisionNotes: [note(-4, 23), note(-3, 0), note(2, 23)] },
+    { revisionNotes: [note(2, 9), note(3, 0), note(3, 17), note(4, 0)] },
+  ] };
+  const week = revisionActivity(data, today, 7);
+  assert.equal(week.buckets[0].start, '2025-12-28');
+  assert.equal(week.buckets.at(-1).end, '2026-01-03');
+  assert.deepEqual(week.buckets.map(item => item.percent), [100, 0, 0, 0, 0, 100, 100]);
+  assert.equal(week.percent, 43);
+  assert.equal(revisionActivity(data, today, 30).percent, 13);
+  assert.equal(revisionActivity(data, today, 90).percent, 4);
+});
+
+test('empty productivity and date ranges use exactly seven consecutive groups', () => {
+  const today = new Date(2024, 2, 1);
+  for (const days of [7, 30, 90]) {
+    const { percent, buckets } = revisionActivity(emptyData(), today, days);
+    assert.equal(percent, 0);
+    assert.equal(buckets.length, 7);
+    let next = Date.UTC(2024, 2, 2 - days);
+    for (const bucket of buckets) {
+      assert.equal(bucket.percent, 0);
+      assert.equal(Date.parse(bucket.start), next);
+      next = Date.parse(bucket.end) + 86400000;
+    }
+    assert.equal(next, Date.UTC(2024, 2, 2));
+  }
+  assert.throws(() => revisionActivity(emptyData(), today, 14), /Unsupported/);
 });
