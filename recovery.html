@@ -4,14 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Review saved copies | Editlow</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="src/recovery.mjs"></script>
 </head>
-<body>
+<body class="recovery">
+  <header class="recovery-header">
+    <a class="brand" href="index.html">
+      <svg aria-hidden="true" viewBox="0 0 36 36"><path d="M10 3h25l-5 8H5zM5 14h23l-5 8H0zM5 25h25l-5 8H0z"/></svg>Editlow
+    </a>
+    <a class="back" href="index.html">← Dashboard</a>
+  </header>
   <main class="wrapper">
+    <p class="eyebrow">Data recovery</p>
     <h1>Review saved copies</h1>
     <p>Close older Editlow tabs. Keep both copies until you have checked the downloads. Counts alone cannot tell you which edits are newer.</p>
-    <p>These files contain private, unencrypted data. Only complete, valid documents can be exported as JSON.</p>
+    <p class="privacy">These files contain private, unencrypted data. Only complete, valid documents can be exported as JSON.</p>
     <div id="copies"></div>
     <p role="status" tabindex="-1">Inspecting saved work…</p>
     <form hidden data-allow-continuation>
