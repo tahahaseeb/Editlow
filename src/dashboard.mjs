@@ -70,6 +70,7 @@ function setupPreview() {
   const select = document.querySelector('.preview select');
   const frame = document.createElement('iframe');
   frame.title = 'Editlow mobile workspace';
+  frame.setAttribute('aria-describedby', 'preview-description');
   frame.src = 'index.html';
   function resize() {
     if (!phone.clientWidth) return;

@@ -136,15 +136,22 @@ export function setupWorkspace() {
   const menu = document.querySelector('#create-menu');
   if (menu) {
     function positionMenu() {
+      if (!menu.matches(':popover-open')) return;
       const rect = document.querySelector('#new-button').getBoundingClientRect();
-      const above = rect.bottom + 130 > innerHeight;
-      menu.style.top = above ? 'auto' : rect.bottom + 6 + 'px';
-      menu.style.bottom = above ? innerHeight - rect.top + 6 + 'px' : 'auto';
-      menu.style.right = document.documentElement.clientWidth - rect.right + 'px';
+      const { width, height } = menu.getBoundingClientRect();
+      // On small screens the sidebar occupies the bottom of the viewport.
+      const navTop = document.querySelector('.sidebar').getBoundingClientRect().top;
+      const maxTop = (navTop || innerHeight) - height - 8;
+      const top = rect.bottom + 6 > maxTop ? rect.top - height - 6 : rect.bottom + 6;
+      menu.style.top = Math.max(8, Math.min(top, maxTop)) + 'px';
+      menu.style.left = Math.max(8, Math.min(rect.right, document.documentElement.clientWidth - 8) - width) + 'px';
     }
-    menu.addEventListener('beforetoggle', positionMenu);
+    // The closed popover has no dimensions. Measure it just before the first paint.
+    menu.addEventListener('beforetoggle', event => {
+      if (event.newState === 'open') requestAnimationFrame(positionMenu);
+    });
     window.addEventListener('resize', positionMenu);
-    window.addEventListener('scroll', () => { if (menu.matches(':popover-open')) positionMenu(); });
+    window.addEventListener('scroll', positionMenu);
   }
 
   const help = document.querySelector('#help');
@@ -157,6 +164,8 @@ export function setupWorkspace() {
   }
   setupPreferences(settings);
   const alerts = document.querySelector('#alerts');
+  const alertButton = document.querySelector('.alerts');
+  const results = alerts.querySelector('.results');
   let due;
   function renderAlerts() {
     if (!due) {
@@ -164,20 +173,26 @@ export function setupWorkspace() {
       return;
     }
     alerts.querySelector('p').textContent = due.length ? 'Overdue or due today' : 'Nothing overdue or due today.';
-    alerts.querySelector('.results').replaceChildren(...due.map(item => {
+    const focused = results.contains(document.activeElement) && document.activeElement.href;
+    const links = due.map(item => {
       const link = document.createElement('a');
       link.href = videoUrl(item.clientId, item.id);
       link.textContent = item.title + ' · ' + item.deadline;
       return link;
-    }));
+    });
+    results.replaceChildren(...links);
+    if (focused) {
+      const match = links.find(link => link.href === focused);
+      (match ?? links[0] ?? alerts.querySelector('button')).focus();
+    }
   }
-  document.querySelector('.alerts').onclick = () => {
+  alertButton.onclick = () => {
     renderAlerts();
     alerts.showModal();
   };
   alerts.onclose = () => {
     alerts.querySelector('p').textContent = '';
-    alerts.querySelector('.results').replaceChildren();
+    results.replaceChildren();
   };
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.querySelector('button').onclick = () => dialog.close();
@@ -196,7 +211,9 @@ export function setupWorkspace() {
     if (date) date.textContent = today.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
     const day = calendarDate(today);
     due = deadlineList(data, day).filter(entry => entry.deadline <= day);
-    document.querySelector('.alerts').classList.toggle('unread', due.length > 0);
+    alertButton.classList.toggle('unread', due.length > 0);
+    alertButton.setAttribute('aria-label', 'Deadline notifications, ' +
+      (due.length ? due.length + ' due or overdue' : 'none due'));
     if (alerts.open) renderAlerts();
     updateFinder(data);
   };
