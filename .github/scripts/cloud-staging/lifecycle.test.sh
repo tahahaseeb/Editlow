@@ -5,13 +5,22 @@ RUNNER_TEMP=$(mktemp -d)
 EDITLOW_STAGE_PROJECT=editlow-ci-11-1
 RUNNER_ENVIRONMENT=github-hosted
 RUNNER_OS=Linux
-export RUNNER_TEMP EDITLOW_STAGE_PROJECT RUNNER_ENVIRONMENT RUNNER_OS
+GITHUB_WORKSPACE=$PWD
+export RUNNER_TEMP EDITLOW_STAGE_PROJECT RUNNER_ENVIRONMENT RUNNER_OS GITHUB_WORKSPACE
 root=$RUNNER_TEMP/editlow-cloud-11-1
 mkdir "$root"
 trap 'rm -f -- "$RUNNER_TEMP/seen"; rmdir -- "$root" "$RUNNER_TEMP"' EXIT
 
 psql() { return 0; }
-supabase() { [[ ${1:-} == --version ]] && echo 2.84.2; }
+supabase() {
+  [[ ${1:-} == --version ]] || return 99
+  case $failed_query in
+    supabase-version-exit) echo 2.84.2; return 42 ;;
+    supabase-version-empty) return 0 ;;
+    supabase-version-unexpected) echo 2.84.1 ;;
+    *) echo 2.84.2 ;;
+  esac
+}
 sudo() { return 99; } # Reaching daemon reconfiguration is a test failure.
 docker() {
   local resource
@@ -48,4 +57,28 @@ for failed_query in version startup-ps ps volume network; do
   fi
   [[ $output == *'FAIL: could not verify Docker state.'* && $output != *'PASS:'* ]]
   echo "PASS: $step rejects a $failed_query error with empty stdout."
+done
+
+for failed_query in supabase-version-exit supabase-version-empty supabase-version-unexpected; do
+  export failed_query
+  if output=$("$BASH" .github/scripts/cloud-staging/lifecycle.sh start 2>&1); then
+    echo "FAIL: start accepted $failed_query."
+    exit 1
+  else
+    [[ $? -eq 1 ]]
+  fi
+  case $failed_query in
+    supabase-version-exit)
+      [[ $output == 'FAIL: could not read the Supabase CLI version.' ]]
+      echo 'PASS: start rejects a Supabase version command that prints 2.84.2 and exits nonzero.'
+      ;;
+    supabase-version-empty)
+      [[ $output == 'FAIL: expected Supabase CLI version 2.84.2.' ]]
+      echo 'PASS: start rejects empty Supabase version output.'
+      ;;
+    supabase-version-unexpected)
+      [[ $output == 'FAIL: expected Supabase CLI version 2.84.2.' ]]
+      echo 'PASS: start rejects an unexpected Supabase version.'
+      ;;
+  esac
 done

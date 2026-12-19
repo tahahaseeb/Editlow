@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { proveRealtimeDisabled, realtimeHandshake, realtimeOutcome } from './gateway.mjs';
 import { verifyPolicyInventory } from './policies.mjs';
 import { expectedRoleCatalog, verifyRoleCatalog } from './roles.mjs';
+import { requireTestResults, stagingRunner } from './test-gate.mjs';
 
 function gatewayFixture() {
   const project = 'editlow-ci-11-1';
@@ -147,4 +153,98 @@ test('policy inventory rejects a weakened receipt owner predicate with the same 
   const receiptRow = actual.find(row => row[2] === 'receipt_read_own');
   receiptRow[6] = 'true';
   assert.throws(() => verifyPolicyInventory({ actual, expected }), /policy definitions changed/);
+});
+
+function tapFixture(records, plan = '1..1', count = 1) {
+  return `TAP version 13\n${records}\n${plan}\n# tests ${count}\n# suites 0\n# pass ${count}\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n`;
+}
+
+test('required test gate reconciles records, numbering, plans and summaries even on exit zero', () => {
+  const record = 'ok 1 - Example';
+  const result = { status: 0, stdout: tapFixture(record) };
+  requireTestResults(result, 1);
+  for (const [label, stdout] of [
+    ['summary without a plan or records', tapFixture('', '')],
+    ['unnamed failure with a success summary', tapFixture('not ok 1')],
+    ['unnamed pass', tapFixture('ok 1 - ')],
+    ['named failure with a success summary', tapFixture('not ok 1 - Example')],
+    ['malformed record', tapFixture('ok number - Example')],
+    ['missing plan', tapFixture(record, '')],
+    ['malformed plan', tapFixture(record, '2..2')],
+    ['duplicate plan', tapFixture(record, '1..1\n1..1')],
+    ['duplicate number', tapFixture(`${record}\nok 1 - Other`, '1..2', 2)],
+    ['missing number', tapFixture('ok 2 - Example')],
+    ['missing record', tapFixture(record, '1..2', 2)],
+    ['missing nested plan', tapFixture(`    ok 1 - Child\n${record}`, '1..1', 2)],
+    ['zero records', tapFixture('', '1..0', 0)],
+    ['inconsistent summary count', tapFixture(record, '1..1', 2)],
+    ['missing summary counter', result.stdout.replace('# pass 1\n', '')],
+    ['malformed summary counter', result.stdout.replace('# pass 1', '# pass one')],
+    ['duplicate summary counter', result.stdout + '# pass 1\n'],
+    ['skipped case with a success summary', tapFixture(`${record} # SKIP missing fixture`)],
+    ['TODO case with a success summary', tapFixture(`${record} # TODO future test`)],
+  ]) {
+    const count = label === 'duplicate number' || label === 'missing record' || label === 'missing nested plan' ||
+      label === 'inconsistent summary count' ? 2 : 1;
+    assert.throws(() => requireTestResults({ status: 0, stdout }, count), label);
+  }
+  assert.throws(() => requireTestResults({ ...result, status: 1 }, 1), /Node test process failed/);
+});
+
+test('required offline titles match exactly and repeated or missing titles fail', () => {
+  const title = 'Offline import example';
+  requireTestResults({ status: 0, stdout: tapFixture(`ok 1 - ${title}`) }, 1, [title]);
+  for (const [records, count] of [
+    [`ok 1 - ${title} with a longer title`, 1],
+    [`ok 1 - ${title}\nok 2 - ${title}`, 2],
+    ['ok 1 - Other title', 1],
+  ]) {
+    assert.throws(() => requireTestResults({ status: 0, stdout: tapFixture(records, `1..${count}`, count) }, count, [title]),
+      /Required case did not pass exactly once/);
+  }
+});
+
+test('required live IDs accept Node nested TAP with diagnostics and reused numbers in different scopes', () => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, ['--test-reporter=tap', '--input-type=module'], {
+    input: `import test, { describe, it } from 'node:test';
+      await test('Parent', async t => {
+        await t.test('A01 valid case', async nested => {
+          nested.diagnostic('A diagnostic inside nested TAP');
+          await nested.test('Child # with an escaped hash', () => {});
+        });
+        await t.test('I05 valid case', () => {});
+      });
+      await test('Other parent', async t => {
+        await t.test('Other child', () => {});
+      });
+      describe('Suite', () => { it('Suite child', () => {}); });`,
+    env, encoding: 'utf8', timeout: 10000,
+  });
+  requireTestResults(result, 7, ['A01', 'I05'], { idPrefixes: true });
+  assert.throws(() => requireTestResults(result, 7, ['A02'], { idPrefixes: true }), /Required case did not pass exactly once/);
+  const duplicate = tapFixture('ok 1 - A01 first\nok 2 - A01 second', '1..2', 2);
+  assert.throws(() => requireTestResults({ status: 0, stdout: duplicate }, 2, ['A01'], { idPrefixes: true }),
+    /Required case did not pass exactly once/);
+});
+
+test('offline CI exits 1 before running tests if the migration or required test file is missing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'editlow-missing-ci-input-'));
+  const driver = fileURLToPath(new URL('./test-gate.mjs', import.meta.url));
+  const migration = 'docs/cloud-phase-01-proposed.sql';
+  try {
+    for (const [missing, present] of [[migration, stagingRunner], [stagingRunner, migration]]) {
+      const checkout = join(root, missing === migration ? 'missing-migration' : 'missing-runner');
+      const file = join(checkout, present);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, '// Presence fixture only.\n');
+      const result = spawnSync(process.execPath, [driver], { cwd: checkout, encoding: 'utf8', timeout: 10000 });
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes(`Required file is missing, empty, or not a regular file: ${missing}`));
+    }
+  } finally {
+    rmSync(root, { recursive: true });
+  }
 });

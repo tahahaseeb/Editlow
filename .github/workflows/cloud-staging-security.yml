@@ -23,14 +23,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Run offline verification fixtures
-        shell: bash
-        env:
-          EDITLOW_RUN_DISPOSABLE_LOCAL: '0'
-          EDITLOW_LOCAL_IMPORT_FAILURE_FIXTURE: '0'
-        run: |
-          node --test
-          node --test .github/scripts/cloud-staging/hardening.test.mjs docs/cloud-phase-01-staging-check.mjs
-          bash .github/scripts/cloud-staging/lifecycle.test.sh
+        run: node .github/scripts/cloud-staging/test-gate.mjs
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: '2.84.2'

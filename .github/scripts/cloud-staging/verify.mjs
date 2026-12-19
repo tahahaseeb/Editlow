@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { proveRealtimeDisabled, realtimeHandshake, realtimeOutcome } from './gateway.mjs';
 import { policyInventorySql, verifyPolicyInventory } from './policies.mjs';
 import { databaseImageId, verifyRoleCatalog } from './roles.mjs';
+import { runRequiredNodeTests, stagingRunner } from './test-gate.mjs';
 
 const api = 'http://127.0.0.1:54321';
 const project = process.env.EDITLOW_STAGE_PROJECT;
@@ -201,20 +202,12 @@ async function verifyApiBoundary(disabledUpstreamVerified) {
 }
 
 function existingRunner() {
-  const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'docs/cloud-phase-01-staging-check.mjs'], {
-    env: { ...process.env, EDITLOW_LOCAL_PUBLISHABLE_KEY: key, EDITLOW_RUN_DISPOSABLE_LOCAL: '1',
-      EDITLOW_LOCAL_IMPORT_FAILURE_FIXTURE: '1' }, encoding: 'utf8', maxBuffer: 2 ** 20, timeout: 180000,
-  });
-  const expected = new Set(['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'I01', 'I02', 'I03', 'I04', 'I05', 'I06', 'I07']);
-  for (const line of (result.stdout ?? '').split(/\r?\n/)) {
-    const match = line.match(/^\s*(ok|not ok) \d+ - ([AI]0[1-7])\b/);
-    if (!match || !expected.has(match[2])) continue;
-    const passed = match[1] === 'ok' && !/ # (SKIP|TODO)\b/i.test(line);
-    console.log(`${passed ? 'PASS' : 'FAIL'}: staging runner ${match[2]}`);
-    if (passed) expected.delete(match[2]);
-  }
-  assert.equal(result.status, 0);
-  assert.equal(expected.size, 0);
+  const cases = ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'I01', 'I02', 'I03', 'I04', 'I05', 'I06', 'I07'];
+  runRequiredNodeTests([stagingRunner], {
+    ...process.env, EDITLOW_LOCAL_PUBLISHABLE_KEY: key, EDITLOW_RUN_DISPOSABLE_LOCAL: '1',
+    EDITLOW_LOCAL_IMPORT_FAILURE_FIXTURE: '1',
+  }, { count: 18, names: cases, idPrefixes: true,
+    reportCase: (name, status) => console.log(`${status}: staging runner ${name}`) });
 }
 
 async function until(probe) {

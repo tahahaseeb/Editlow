@@ -18,8 +18,20 @@ docker_output() {
 
 case ${1:-} in
   start)
+    migration=${GITHUB_WORKSPACE:?Missing workflow checkout}/docs/cloud-phase-01-proposed.sql
+    if [[ ! -f $migration || ! -s $migration ]]; then
+      echo 'FAIL: required Phase 1 migration is missing or empty.' >&2
+      exit 1
+    fi
     command -v psql >/dev/null
-    [[ $(supabase --version) == 2.84.2 ]]
+    if ! supabase_version=$(supabase --version); then
+      echo 'FAIL: could not read the Supabase CLI version.' >&2
+      exit 1
+    fi
+    if [[ $supabase_version != 2.84.2 ]]; then
+      echo 'FAIL: expected Supabase CLI version 2.84.2.' >&2
+      exit 1
+    fi
     docker_version=$(docker_output version --format '{{.Server.Version}}')
     [[ $docker_version =~ ^[0-9]+\. && ${docker_version%%.*} -ge 28 ]]
     # A new host runner is required. Do not change a shared Docker daemon.
@@ -86,7 +98,7 @@ tomllib.loads(text)
 path.write_text(text)
 PY
     mkdir -p supabase/migrations
-    cp "$GITHUB_WORKSPACE/docs/cloud-phase-01-proposed.sql" supabase/migrations/20260101000000_editlow.sql
+    cp "$migration" supabase/migrations/20260101000000_editlow.sql
     [[ ! -e supabase/.temp/project-ref ]]
     if ! supabase start >startup.log 2>&1; then
       echo 'FAIL: local startup or first migration failed. Raw CLI logs are withheld.' >&2; exit 1
