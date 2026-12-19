@@ -1,0 +1,43 @@
+name: Editlow disposable cloud security
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  database-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      EDITLOW_STAGE_PROJECT: editlow-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SUPABASE_NO_UPDATE_NOTIFIER: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Run offline verification fixtures
+        shell: bash
+        env:
+          EDITLOW_RUN_DISPOSABLE_LOCAL: '0'
+          EDITLOW_LOCAL_IMPORT_FAILURE_FIXTURE: '0'
+        run: |
+          node --test
+          node --test .github/scripts/cloud-staging/hardening.test.mjs docs/cloud-phase-01-staging-check.mjs
+          bash .github/scripts/cloud-staging/lifecycle.test.sh
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: '2.84.2'
+      - name: Start the unlinked loopback stack and apply the first Editlow migration
+        run: bash .github/scripts/cloud-staging/lifecycle.sh start
+      - name: Verify exposure, privileges, and transactional behavior
+        run: node .github/scripts/cloud-staging/verify.mjs
+      - name: Discard the disposable stack and volumes
+        if: always()
+        run: bash .github/scripts/cloud-staging/lifecycle.sh stop
