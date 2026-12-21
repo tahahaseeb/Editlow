@@ -1,10 +1,16 @@
 # Editlow
 
-Editlow is a browser-based tracker for freelance video editors. It keeps client work, revision feedback and deadlines together without requiring an account or a backend.
+Editlow is a browser-based video project tracker for freelance editors. Organize client work, track delivery deadlines and editing status, keep timestamped revision notes, and preview an attached video. Editlow manages the work around an edit. Use your video editing software to cut or render the footage.
 
-[Open Editlow](https://tahahaseeb.github.io/Editlow/). Milestone 10F COMPLETE — LIVE 5/5 PASS. See the [release status](docs/release-status.md).
+[Open the published Editlow build](https://tahahaseeb.github.io/Editlow/). The [Evidence Pack](evidence/README.md) identifies the revision tested for this release and separates local acceptance from the [historical Pages results](docs/release-status.md).
 
-[Evidence Pack](evidence/README.md)
+## Try the judge demo
+
+1. Open the candidate using the local steps below. On **Dashboard**, choose **Add your first client** and create a fictional client called **Demo Studio**.
+2. Choose **Add your first video**, create **Sample Cut** with yesterday’s deadline, then open it by its title. Set its status to **Revision** and save.
+3. Use **Attach video** with a short synthetic clip under 50 MiB. Play it, reload the page to check persistence, and try downloading the attachment.
+4. Add two revision notes and verify that the newest appears first. Check **Deadlines** for the overdue video and **Dashboard** for the revision queue.
+5. Use **Export backup** on the Dashboard. The JSON contains the project records and notes. Download the video file separately from its detail page.
 
 ## Run locally on Windows
 
@@ -26,14 +32,15 @@ Press **Ctrl+C** in PowerShell to stop the server.
 ## Track work
 
 - **Clients** — Add or rename clients. Select a client’s name to see their videos and add a new one.
-- **Videos** — New videos start as Pending. Edit the title, status and optional deadline. A video’s client is fixed at creation in the current MVP.
+- **Videos** — Search by title, filter by client and status, and sort by priority, deadline, or title. New videos start as Pending. Open a video to edit its title, status, or deadline. Its client is fixed at creation.
 - **Revision notes** — Add feedback to a video and review notes newest first, with timestamps in your local time.
+- **Video attachments** — Open a video to attach one playable file up to 50 MiB. Preview, download, replace, or remove it from video details. Playback depends on the browser and the file’s codecs.
 - **Dashboard** — See the total number of videos across clients and counts for Pending, Editing, Revision and Done.
 - **Deadlines** — See dated, open videos earliest first. Dates before today in your local calendar are marked overdue. Select a title to open its editor.
 
 ## Where your work is saved
 
-This version saves clients, videos and submitted notes in your browser’s IndexedDB. To return to saved work, use the same browser profile and origin. An origin consists of the protocol, hostname and port. For example, switching from `127.0.0.1` to `localhost` or changing the port opens a separate storage area.
+This version saves clients, video project records, submitted notes, and attached files in your browser’s IndexedDB. Files are stored on this device. To return to saved work, use the same browser profile and origin. An origin consists of the protocol, hostname and port. For example, switching from `127.0.0.1` to `localhost` or changing the port opens a separate storage area.
 
 The local preview and the deployed site use separate storage. Editlow does not sync records between them, across profiles or across devices.
 
@@ -56,6 +63,10 @@ Updated tabs share committed records and refresh on change notifications or when
 On the Dashboard, select **Export backup** to download a dated JSON file. It includes all saved clients, videos and revision notes from this browser profile and site, including IDs, deadlines and timestamps. Unsaved drafts are excluded.
 
 Keep the file private. It contains unencrypted text and stays on your device unless you share it. Check your downloads before clearing site data. Editlow does not yet support restoring a backup.
+
+JSON backups and recovery snapshots exclude video attachments. Keep the original files separately or download them from video details. Attachments share the browser’s site storage limits and can be lost when site storage is cleared or evicted.
+
+The attachment update opens IndexedDB database version 2 and adds an attachment store without changing the version 1 JSON format. Close other Editlow tabs and reload if the upgrade is blocked. Once upgraded, earlier builds that require database version 1 cannot open the workspace.
 
 ## Run the tests
 

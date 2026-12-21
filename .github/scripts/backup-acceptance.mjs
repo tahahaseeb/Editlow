@@ -40,7 +40,7 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const snapshot = () => page.evaluate(() => new Promise((resolve, reject) => {
-    const open = indexedDB.open('editlow', 1);
+    const open = indexedDB.open('editlow');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;

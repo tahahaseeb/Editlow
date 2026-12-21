@@ -1,6 +1,7 @@
 import { validateDeadline, videoStatuses } from './model.mjs';
 
 export const STORAGE_KEY = 'editlow';
+export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 const SCHEMA_VERSION = 1;
 
 function validText(value) {
@@ -71,6 +72,12 @@ function savedDocument(row) {
     throw new Error('No saved document or invalid database metadata. Saving is disabled.');
   }
   return parse(row.raw);
+}
+
+function requireVideo(data, clientId, videoId) {
+  if (!data.videos.some(video => video.id === videoId && video.clientId === clientId)) {
+    throw new Error('Video no longer available for this client.');
+  }
 }
 
 // Only valid, complete version-one documents can be downloaded as backups.
@@ -153,22 +160,49 @@ export function createStorage(database, readLegacy, notify = () => {}) {
     });
   }
 
-  async function update(transform) {
+  function getAttachment(clientId, videoId) {
+    return database.run('readonly', (row, _state, _archives, attachment) => {
+      requireVideo(savedDocument(row), clientId, videoId);
+      return { result: attachment ?? null };
+    }, false, videoId);
+  }
+
+  function updateAttachment(clientId, videoId, expectedId, file) {
+    return commit((current, attachment) => {
+      requireVideo(current, clientId, videoId);
+      if ((attachment?.id ?? null) !== expectedId) {
+        throw new Error('The attachment changed in another tab. Review the current file and try again.');
+      }
+      if (file !== null && (!(file instanceof File) || !file.name || !file.size || file.size > MAX_ATTACHMENT_BYTES)) {
+        throw new Error('Choose a non-empty video file up to 50 MiB.');
+      }
+      return { attachment: file === null ? null : { id: crypto.randomUUID(), name: file.name, blob: file } };
+    }, videoId);
+  }
+
+  function update(transform) {
+    return commit(current => {
+      const next = transform(current);
+      validateDocument(next);
+      return { raw: JSON.stringify(next) };
+    });
+  }
+
+  async function commit(edit, videoId) {
     let committed;
     let observed;
     try {
-      committed = await database.run('readwrite', (row, state) => {
+      committed = await database.run('readwrite', (row, state, _archives, attachment) => {
         const current = savedDocument(row);
         const legacy = readLegacy();
         const blocked = pause(row, state, legacy);
         if (blocked) return blocked;
-        const next = transform(current);
-        validateDocument(next);
+        const { raw = row.raw, ...change } = edit(current, attachment);
         const revision = row.revision + 1;
-        const write = { raw: JSON.stringify(next), legacy: row.legacy, revision };
+        const write = { raw, legacy: row.legacy, revision };
         const data = savedDocument(write);
         return {
-          write, result: { data, revision },
+          ...change, write, result: { data, revision },
           verify() {
             const latest = readLegacy();
             if (latest !== legacy) {
@@ -177,7 +211,7 @@ export function createStorage(database, readLegacy, notify = () => {}) {
             }
           },
         };
-      });
+      }, false, videoId);
     } catch (problem) {
       if (problem instanceof LegacyConflict) await checkSource(observed);
       throw problem;
@@ -245,5 +279,5 @@ export function createStorage(database, readLegacy, notify = () => {}) {
     return id;
   }
 
-  return { initialize, snapshot, update, exportBackup, checkSource, inspect, preserve };
+  return { initialize, snapshot, update, getAttachment, updateAttachment, exportBackup, checkSource, inspect, preserve };
 }

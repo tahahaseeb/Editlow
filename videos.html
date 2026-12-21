@@ -36,6 +36,22 @@
         <p data-video-saved role="status"></p>
       </form>
     </section>
+    <section class="panel video-attachment" aria-labelledby="video-attachment-title" hidden>
+      <h2 id="video-attachment-title">Video attachment</h2>
+      <p id="attachment-help">Your video is stored in this browser. Keep your original file separately. One video up to 50 MiB. Browser storage can be cleared, and JSON backups and recovery archives exclude the file.</p>
+      <div data-attachment-current hidden>
+        <p data-attachment-file></p>
+        <p data-attachment-metadata></p>
+        <video controls playsinline preload="metadata" aria-label="Attached video preview" hidden></video>
+        <a data-attachment-download download>Download attached video</a>
+      </div>
+      <fieldset data-attachment-write disabled aria-label="Manage video attachment">
+        <label><span data-attachment-label>Attach video</span><input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" aria-describedby="attachment-help" disabled></label>
+        <button type="button" data-attachment-remove hidden>Remove attachment</button>
+      </fieldset>
+      <p data-attachment-status role="status"></p>
+      <p data-attachment-error role="alert"></p>
+    </section>
     <section id="notes" class="panel video-notes" aria-labelledby="video-notes-title" hidden>
       <h2 id="video-notes-title" tabindex="-1">Revision notes</h2>
       <form novalidate>

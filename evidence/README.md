@@ -1,6 +1,6 @@
 # Editlow Evidence Pack
 
-[Open Editlow](https://tahahaseeb.github.io/Editlow/) · [Verification for this revision](#verification-for-this-revision) · [Try the demo](#run-locally-and-try-the-demo)
+[Published build](https://tahahaseeb.github.io/Editlow/) · [Local challenge candidate](#local-challenge-candidate) · [Historical production evidence](#historical-production-verification) · [Try the demo](#run-locally-and-try-the-demo)
 
 Editlow is a browser-based tracker for freelance video editors. It brings client videos, editing status, timestamped revision feedback, and deadlines into one place. The app uses plain HTML, CSS, and JavaScript and runs without an account or backend.
 
@@ -13,15 +13,45 @@ Editlow is a browser-based tracker for freelance video editors. It brings client
 | Understand | [Original brief](../docs/01-understand.md) defines the editor's problem, MVP boundaries, and five measurable criteria. The [prompt and evidence log](stage-01-understand.md) records how the brief was produced. |
 | Plan | [Implementation plan](../docs/02-plan.md) maps screens, data, milestones, tests, and delivery. See the [planning prompt and rationale](stage-02-plan.md) and [repository guide](../AGENTS.md). The original plan used localStorage. The shipped app uses IndexedDB and preserves the original localStorage copy during migration. |
 | Build | [Build log](stage-03-build.md) traces the shell, storage, clients, videos, notes, dashboard, and deadlines, with browser checks. Later entries document backup, concurrent saves, and migration recovery. See the [commit history at the reviewed revision](https://github.com/tahahaseeb/Editlow/commits/5d7ab67654b079c799470ddfb99efe87f0bfda58/). |
-| Test | [Model tests](../test/model.test.mjs) cover business rules, [storage tests](../test/storage.test.mjs) cover persistence and failure paths, and [scheduler tests](../test/view-refresh.test.mjs) cover midnight, time-zone changes, and delayed resume. The [browser runner](../.github/scripts/editlow-10f.mjs) checks all five original acceptance criteria. See the [current and historical test evidence](#verification-for-this-revision). |
+| Test | [Model tests](../test/model.test.mjs) cover business rules, [storage tests](../test/storage.test.mjs) cover persistence and failure paths, and [scheduler tests](../test/view-refresh.test.mjs) cover midnight, time-zone changes, and delayed resume. The [browser runner](../.github/scripts/editlow-10f.mjs) checks all five original acceptance criteria. |
 | Review | [Severity-ranked findings](../docs/05-review.md) include reproductions against a pinned baseline. The [review log](stage-05-review.md) connects six fixes to commits and checks. [PR #7](https://github.com/tahahaseeb/Editlow/pull/7) integrated those fixes. A later commit addressed the [three historical low-severity findings](#historical-review-findings). |
 | Document | The [project README](../README.md) covers setup, use, browser storage, and migration. The [recovery guide](../docs/storage-recovery.md) explains how to preserve both saved copies and use compatible read-only rollback. |
-| Ship | See the [verified production deployment](#verification-for-this-revision) for the current build. The [release history](../docs/release-status.md) records earlier Pages deployments and Windows acceptance. |
+| Ship | See the [local candidate](#local-challenge-candidate) and the [historical production verification](#historical-production-verification) for their separate results. The [release history](../docs/release-status.md) records earlier Pages deployments and Windows acceptance. |
 | Automate | [Node.js CI](../.github/workflows/test.yml) runs on pushes to main and PRs targeting main. [Live acceptance](../.github/workflows/live-acceptance.yml) and [recovery/export acceptance](../.github/workflows/backup-acceptance.yml) are manually dispatched Windows workflows. The live acceptance workflow currently requires dispatch from `work`. |
 
-## Verification for this revision
+## Local challenge candidate
 
-The latest verified production revision is [`246ff9c7b68b0199903fd3ac626d43e029166b04`](https://github.com/tahahaseeb/Editlow/commit/246ff9c7b68b0199903fd3ac626d43e029166b04) on `main`.
+The proposed release uses local base `f983e386ea8533fcc2dd9b6029ae6feca0668953` with the following 14 product and documentation paths overlaid. The candidate has no commit SHA yet.
+
+| Scope | Paths |
+| --- | --- |
+| Interface | `index.html`, `recovery.html`, `videos.html`, `styles.css`, `src/app.mjs`, `src/attachments.mjs` |
+| Browser storage | `src/indexeddb.mjs`, `src/storage.mjs` |
+| Browser acceptance | `.github/scripts/attachment-acceptance.mjs`, `.github/scripts/backup-acceptance.mjs` |
+| Documentation | `README.md`, `AGENTS.md`, `evidence/README.md`, `docs/storage-recovery.md` |
+
+The published Pages deployment checked on 21 December 2026 was [`410eb1a`](https://github.com/tahahaseeb/Editlow/commit/410eb1a2f20d157ca4f79bfcc04eb2b66a3f4e36). That build had no attachment controls. [Pages deployment run](https://github.com/tahahaseeb/Editlow/actions/runs/50544908781)
+
+### Local verification on 21 December 2026
+
+These checks were rerun on a temporary copy of the base plus the release files, with Node.js 24.22.3 and Chromium 159.0.8154.112. The browser ran on loopback with synthetic records in disposable contexts. The SHA-256 of the 10 non-documentation overlay entries is `8202d7b298a515ad9d0f99eb48b496c8bd03615d30192af425a9b7d636465ef2`. The manifest contains each file's lowercase SHA-256, two spaces, its repository-relative path, and a line feed, sorted by path.
+
+| Command or check | New local result |
+| --- | --- |
+| `node .github/scripts/cloud-staging/test-gate.mjs` | Exit 0. All 94 committed offline checks passed, including 75 application tests, 9 hardening tests, 2 import fixtures, and 8 mocked lifecycle checks. Zero test failures, skips, cancellations, or TODOs. |
+| `node .github/scripts/attachment-acceptance.mjs` | Exit 0. All 9 checkpoints passed, including playback, download, replacement, quota failure, two-tab picker conflict, and interrupted validation. |
+| `node .github/scripts/workspace-acceptance.mjs` | Exit 0. All 14 scenarios passed, including onboarding, video search and filters, keyboard navigation, and cross-tab refresh. |
+| `node .github/scripts/editlow-10f.mjs --local` | Exit 0. AC-01 through AC-05 all passed against the local release copy. |
+| `legacy-recovery-acceptance.mjs` in local mode | Exit 0. Five baseline scenarios and three mixed-version runs passed, including the three recovery keyboard-focus checks. Historical assets came from a pinned Git revision. |
+| `backup-acceptance.mjs` targeted at loopback | Exit 0. All 8 checkpoints passed, including saved metadata, JSON format version 1, and storage integrity. The harness supplied the local URL in memory. |
+| Existing IndexedDB v1 workspace on the candidate | Exit 0. A separate browser probe verified the v2 upgrade kept a saved revision note and timestamp, client and video metadata, deadline, archive, legacy bytes, and revision number. The attachment store started empty and the backup matched the original JSON bytes. The attachment suite also covered a blocked upgrade and stale v1 access. |
+| `node --check` on application and acceptance modules | Exit 0 for 18 files. |
+
+The prior working-tree review reported 9 attachment checkpoints, 14 workspace scenarios, and a 161-check offline gate. The 161-check gate also passed on 21 December in the working tree, where it includes additional cloud-staging fixtures excluded from this release. The isolated candidate's 94-check gate above uses only the committed version of those fixtures. Neither gate exercised a live database.
+
+## Historical production verification
+
+The following records are for the earlier recovery release at [`246ff9c7b68b0199903fd3ac626d43e029166b04`](https://github.com/tahahaseeb/Editlow/commit/246ff9c7b68b0199903fd3ac626d43e029166b04) on `main`.
 
 | Existing result | What it verifies |
 | --- | --- |
@@ -30,9 +60,9 @@ The latest verified production revision is [`246ff9c7b68b0199903fd3ac626d43e0291
 
 ### Recovery keyboard-focus verification
 
-The visible recovery message retains `role="status"` and uses `tabindex="-1"` for programmatic focus without adding it to the Tab order. Pressing Enter on **Remain read-only** hides the form, updates the status text, and then focuses the status. Both saved copies and the recovery pause stay unchanged. [Status markup](../recovery.html#L16) · [Recovery handler](../src/recovery.mjs#L91)
+The visible recovery message retains `role="status"` and uses `tabindex="-1"` for programmatic focus without adding it to the Tab order. Pressing Enter on **Remain read-only** hides the form, updates the status text, and then focuses the status. Both saved copies and the recovery pause stay unchanged. [Historical status markup](https://github.com/tahahaseeb/Editlow/blob/246ff9c7b68b0199903fd3ac626d43e029166b04/recovery.html) · [Historical recovery handler](https://github.com/tahahaseeb/Editlow/blob/246ff9c7b68b0199903fd3ac626d43e029166b04/src/recovery.mjs)
 
-The [production recovery regression](../.github/scripts/legacy-recovery-acceptance.mjs#L169) passed in all three mixed-version runs in isolated Chromium contexts with synthetic data. The regression checked keyboard activation, DOM focus, and unchanged storage. Screen-reader speech was outside the verified scope.
+The [production recovery regression](https://github.com/tahahaseeb/Editlow/blob/246ff9c7b68b0199903fd3ac626d43e029166b04/.github/scripts/legacy-recovery-acceptance.mjs) passed in all three mixed-version runs in isolated Chromium contexts with synthetic data. The regression checked keyboard activation, DOM focus, and unchanged storage. Screen-reader speech was outside the verified scope.
 
 ### Historical verification
 
@@ -58,29 +88,31 @@ GitHub recorded these completed runs for source SHA `5d7ab67654b079c799470ddfb99
 
 ## Original acceptance criteria
 
-These checks come from the [original brief](../docs/01-understand.md#measurable-success-criteria). The live runner executes them in order with synthetic data.
+These checks come from the [original brief](../docs/01-understand.md#measurable-success-criteria). The runner executes them in order with synthetic data. Use `--local` with the candidate served on loopback port 18365.
 
 | Criterion | Verification |
 | --- | --- |
-| AC-01 — Create two clients and four videos. Each video stays under exactly one assigned client after reload. | [Runner AC-01](../.github/scripts/editlow-10f.mjs#L103) checks both clients' exact video lists before and after reload. |
-| AC-02 — Move one video through Pending, Editing, Revision, and Done, checking the saved status after each change and reload. | [Runner AC-02](../.github/scripts/editlow-10f.mjs#L128) checks initial Pending, then saves and reloads Editing, Revision, Done, and Pending. |
-| AC-03 — After reload, three revision notes have creation timestamps and appear newest first. | [Runner AC-03](../.github/scripts/editlow-10f.mjs#L137) checks note count, reversed entry order, descending UTC timestamps, and visible local-time labels. |
-| AC-04 — One video per status yields four total. Moving the Pending video to Editing changes those counts to zero and two. | [Runner AC-04](../.github/scripts/editlow-10f.mjs#L167) asserts all four counts and the total before and after the change. |
-| AC-05 — Show exactly two dated open videos in deadline order and mark only yesterday's overdue. Exclude the undated open video and the dated Done video. | [Runner AC-05](../.github/scripts/editlow-10f.mjs#L195) uses yesterday and tomorrow for open work and a deadline of today for Done. It checks both rows, their order, and the overdue label. |
+| AC-01 — Create two clients and four videos. Each video stays under exactly one assigned client after reload. | [Runner AC-01](../.github/scripts/editlow-10f.mjs#L106) checks both clients' exact video lists before and after reload. |
+| AC-02 — Move one video through Pending, Editing, Revision, and Done, checking the saved status after each change and reload. | [Runner AC-02](../.github/scripts/editlow-10f.mjs#L132) checks initial Pending, then saves and reloads Editing, Revision, Done, and Pending. |
+| AC-03 — After reload, three revision notes have creation timestamps and appear newest first. | [Runner AC-03](../.github/scripts/editlow-10f.mjs#L141) checks note count, reversed entry order, descending UTC timestamps, and visible local-time labels. |
+| AC-04 — One video per status yields four total. Moving the Pending video to Editing changes those counts to zero and two. | [Runner AC-04](../.github/scripts/editlow-10f.mjs#L171) asserts all four counts and the total before and after the change. |
+| AC-05 — Show exactly two dated open videos in deadline order and mark only yesterday's overdue. Exclude the undated open video and the dated Done video. | [Runner AC-05](../.github/scripts/editlow-10f.mjs#L200) uses yesterday and tomorrow for open work and a deadline of today for Done. It checks both rows, their order, and the overdue label. |
 
 ## Judging map
 
 | Criterion | Evidence to inspect |
 | --- | --- |
-| Lifecycle Coverage & Depth (30) | Trace the [original criteria](../docs/01-understand.md#measurable-success-criteria) through the [plan](../docs/02-plan.md), [build milestones](stage-03-build.md), [review fixes](stage-05-review.md), and [revision-specific verification](#verification-for-this-revision). |
+| Lifecycle Coverage & Depth (30) | Trace the [original criteria](../docs/01-understand.md#measurable-success-criteria) through the [plan](../docs/02-plan.md), [build milestones](stage-03-build.md), [review fixes](stage-05-review.md), and [candidate verification](#local-challenge-candidate). |
 | Codex Capability Use & Fit (25) | The [planning prompt](stage-02-plan.md) records the scoped handoff. The [build log](stage-03-build.md) pairs incremental changes with browser checks. The [review prompt and fix table](stage-05-review.md) show how the review scope led to specific fixes and checks. |
 | Model & Reasoning-Effort Discipline (20) | Use the [provenance notes below](#model-and-effort-provenance) and the linked stage records to check which settings were reported, their rationale where recorded, and where evidence is missing. |
-| Working Result & Engineering Craft (15) | [Try the live app](https://tahahaseeb.github.io/Editlow/). See [current verification](#verification-for-this-revision), [historical browser runs](#historical-verification), and [review findings](../docs/05-review.md) for behavior and failure handling. |
+| Working Result & Engineering Craft (15) | Follow the [local demo](#run-locally-and-try-the-demo) for attachments. See [historical browser runs](#historical-verification) and [review findings](../docs/05-review.md) for earlier production behavior and failure handling. |
 | Problem Worth Solving & Originality (10) | The [brief](../docs/01-understand.md) explains the cost of tracking editing work across messages and notes. The product focuses on per-video revision history and deadlines in a browser-local workflow. The evidence supports that design choice. Independent user validation, market demand, and comparative originality remain unverified. |
 
 ## Run locally and try the demo
 
 From the repository root, run `py -3 -m http.server 8000 --bind 127.0.0.1` on Windows. If the Python launcher is unavailable, run `python -m http.server 8000 --bind 127.0.0.1`. Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in a fresh browser profile or private window. The app needs no package installation. To run the unit suite separately, use Node.js 24 and `node --test` from the repository root. [Setup and test instructions](../README.md#run-locally-on-windows)
+
+To try playback and the backup boundary, use the [judge demo](../README.md#try-the-judge-demo) with a synthetic video. The original MVP brief excluded video uploads. Browser-local attachments are a later addition.
 
 1. In **Clients**, create **Demo Studio A** and **Demo Studio B**. Add **Sample Cut 1** and **Sample Cut 2** to A, and **Sample Cut 3** and **Sample Cut 4** to B.
 2. Set the four videos to Pending, Editing, Revision, and Done respectively. On **Dashboard**, check for one in each status and four total. Move Sample Cut 1 to Editing and check that Pending falls to zero and Editing rises to two.
@@ -93,13 +125,14 @@ The [Stage 5 review](../docs/05-review.md#low--left-open) records these findings
 
 | Finding | Evidence on the verified revision |
 | --- | --- |
-| L1 — Ambiguous revision controls | The note field and submit button get accessible names with the video title and its position. The production Chromium accessibility tree showed video-specific names. [Revision controls](../src/app.mjs#L396) |
+| L1 — Ambiguous revision controls | The note field and submit button gained video-specific names. The production Chromium accessibility tree showed video-specific names. [Historical implementation](https://github.com/tahahaseeb/Editlow/blob/29c9db7af3ba52b9f4dc7353153f1610e44a37b6/src/app.mjs) |
 | L2 — Midnight rollover | The deadline view refreshes when the local date crosses midnight and when the view resumes. Controlled-clock regressions cover the midnight race, a time-zone change, and delayed resume. The production browser audit exercised the deployed scheduler with a simulated clock. [Scheduler regressions](../test/view-refresh.test.mjs) |
 | L3 — Historical checklist drift | The original checklist is labeled historical and links to the build log for completed work. Its original entries remain available. [Historical checklist](../docs/02-plan.md#historical-milestone-checklist) |
 
 ## Known limitations
 
 - Backup restore is not implemented. There is no device sync or server backup. IndexedDB data belongs to the browser profile and site origin. Clearing site data can remove saved work. [Storage and backup documentation](../README.md#where-your-work-is-saved)
+- The candidate allows one browser-local attachment per project up to 50 MiB. Keep original videos separately. JSON backups and recovery exports exclude video files. Playback depends on browser and codec support. The candidate checks used Chromium with generated media. Physical mobile file pickers, other browser engines, and screen-reader behavior remain unverified.
 - The production audit covered selected keyboard and narrow-screen behavior in Chromium. It used a simulated clock for midnight rollover. Screen-reader behavior, other browser engines, and a real overnight session were outside the verified checks. [Earlier review limits](../docs/05-review.md#other-checks-and-limits)
 
 ## Model and effort provenance

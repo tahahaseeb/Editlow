@@ -17,6 +17,8 @@ Prefer a forward fix retaining the IndexedDB adapter. If normal editing must be 
 
 The archive and accepted baseline are stored in one transaction in the existing documents store. Ordinary writes never update the original migration snapshot or the legacy key. A detected conflict stays paused even if that key disappears. Preserved snapshots use browser quota and can be lost along with the database. Keep external copies.
 
+Video attachments live in a separate store in IndexedDB database version 2. JSON downloads and preserved snapshots exclude attachments and cannot restore them. Download individual attachments from video details or keep the original files. Use a recovery-compatible build that can inspect database version 2. The recovery page can inspect version 1 without upgrading it. Older app builds that explicitly open database version 1 cannot reopen a version 2 workspace.
+
 ## Read-only maintenance package
 
 Prepare an isolated static release directory, never in the live working tree. Keep the same origin and site path. Use the reviewed recovery-compatible revision.

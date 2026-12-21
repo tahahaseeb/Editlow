@@ -4,6 +4,7 @@ import { setupDashboard, showRequest } from './dashboard.mjs';
 import { openDatabase } from './indexeddb.mjs';
 import { createStorage, STORAGE_KEY, LegacyConflict } from './storage.mjs';
 import { setupViewRefresh } from './view-refresh.mjs';
+import { setupAttachment } from './attachments.mjs';
 
 const storageStatus = document.querySelector('[data-storage-status]');
 const storageError = document.querySelector('[data-storage-error]');
@@ -43,6 +44,8 @@ function setPause(problem, saved = false) {
   for (const button of document.querySelectorAll('form [type="submit"]')) {
     button.disabled = paused;
   }
+  const attachmentControls = document.querySelector('[data-attachment-write]');
+  if (attachmentControls) attachmentControls.disabled = paused;
 }
 
 const updateWorkspace = setupWorkspace();
@@ -58,7 +61,9 @@ try {
     if (!videoParams.get('clientId')) throw new InvalidClientLink();
   }
 
-  const database = await openDatabase();
+  const database = await openDatabase(globalThis.indexedDB, {
+    onVersionChange: () => setPause(new Error('Editlow storage changed in another tab. Reload before saving.')),
+  });
   let channel;
   try {
     channel = new BroadcastChannel('editlow:changes');
@@ -70,7 +75,7 @@ try {
   function display(snapshot) {
     if (snapshot.revision < revision) return;
     updateWorkspace(snapshot.data);
-    render(snapshot.data);
+    render(snapshot.data, snapshot.revision);
     revision = snapshot.revision;
   }
 
@@ -96,7 +101,7 @@ try {
     render = setupClients(clientForm, browserStorage, data);
     if (location.hash === '#client-name') clientForm.querySelector('input').focus();
   } else if (videoForm) {
-    render = setupVideos(videoForm, browserStorage, data, videoParams);
+    render = setupVideos(videoForm, browserStorage, data, videoParams, revision);
   } else {
     if (readyState.matches('.deadline-list')) {
       render = renderDeadlines;
@@ -330,7 +335,7 @@ function setupClients(form, storage, data) {
   return render;
 }
 
-function setupVideos(form, storage, data, params) {
+function setupVideos(form, storage, data, params, initialRevision) {
   const clientId = params.get('clientId');
   if (clientId && !data.clients.some(client => client.id === clientId)) throw new InvalidClientLink();
 
@@ -404,6 +409,7 @@ function setupVideos(form, storage, data, params) {
     form.querySelector('[type="submit"]').textContent = 'Save changes';
     editor.hidden = false;
     const updateNotes = setupVideoNotes(notesPanel, target, storage, updateWarning);
+    const refreshAttachment = setupAttachment(document.querySelector('.video-attachment'), storage, clientId, videoId);
     const clientLabel = document.querySelector('[data-video-client]');
     clientLabel.hidden = false;
     setFields(target);
@@ -419,7 +425,8 @@ function setupVideos(form, storage, data, params) {
       setFields(latest);
     });
 
-    function render(current) {
+    function render(current, revision) {
+      refreshAttachment(revision);
       const video = current.videos.find(record => record.id === videoId && record.clientId === clientId);
       if (!video) throw new Error('Video no longer available. Copy any unsaved input before leaving.');
       if (heading.textContent !== video.title) heading.textContent = video.title;
@@ -429,7 +436,7 @@ function setupVideos(form, storage, data, params) {
       updateNotes(video);
     }
 
-    render(data);
+    render(data, initialRevision);
     const noteHeading = notesPanel.querySelector('h2');
     function focusDestination() {
       const destination = location.hash === '#notes' ? noteHeading :
