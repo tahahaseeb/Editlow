@@ -1,6 +1,6 @@
 # Editlow Evidence Pack
 
-[Published build](https://tahahaseeb.github.io/Editlow/) · [Local challenge candidate](#local-challenge-candidate) · [Historical production evidence](#historical-production-verification) · [Try the demo](#run-locally-and-try-the-demo)
+[Open Editlow](https://tahahaseeb.github.io/Editlow/) · [Published challenge release](#published-challenge-release) · [Local verification](#local-challenge-candidate) · [Historical production evidence](#historical-production-verification) · [Try the demo](#run-locally-and-try-the-demo)
 
 Editlow is a browser-based tracker for freelance video editors. It brings client videos, editing status, timestamped revision feedback, and deadlines into one place. The app uses plain HTML, CSS, and JavaScript and runs without an account or backend.
 
@@ -16,12 +16,24 @@ Editlow is a browser-based tracker for freelance video editors. It brings client
 | Test | [Model tests](../test/model.test.mjs) cover business rules, [storage tests](../test/storage.test.mjs) cover persistence and failure paths, and [scheduler tests](../test/view-refresh.test.mjs) cover midnight, time-zone changes, and delayed resume. The [browser runner](../.github/scripts/editlow-10f.mjs) checks all five original acceptance criteria. |
 | Review | [Severity-ranked findings](../docs/05-review.md) include reproductions against a pinned baseline. The [review log](stage-05-review.md) connects six fixes to commits and checks. [PR #7](https://github.com/tahahaseeb/Editlow/pull/7) integrated those fixes. A later commit addressed the [three historical low-severity findings](#historical-review-findings). |
 | Document | The [project README](../README.md) covers setup, use, browser storage, and migration. The [recovery guide](../docs/storage-recovery.md) explains how to preserve both saved copies and use compatible read-only rollback. |
-| Ship | See the [local candidate](#local-challenge-candidate) and the [historical production verification](#historical-production-verification) for their separate results. The [release history](../docs/release-status.md) records earlier Pages deployments and Windows acceptance. |
+| Ship | See the [published challenge release](#published-challenge-release) for the exact application SHA and live results. The [release history](../docs/release-status.md) records earlier Pages deployments and Windows acceptance. |
 | Automate | [Node.js CI](../.github/workflows/test.yml) runs on pushes to main and PRs targeting main. [Live acceptance](../.github/workflows/live-acceptance.yml) and [recovery/export acceptance](../.github/workflows/backup-acceptance.yml) are manually dispatched Windows workflows. The live acceptance workflow currently requires dispatch from `work`. |
+
+## Published challenge release
+
+On 21 December 2026, GitHub Pages deployed [`d3f735bd76e12dfdca764ae80b00c11405d7a35a`](https://github.com/tahahaseeb/Editlow/commit/d3f735bd76e12dfdca764ae80b00c11405d7a35a) from `main`. Deployment `8729771595` succeeded. [Pages run 50825226540](https://github.com/tahahaseeb/Editlow/actions/runs/50825226540) · [CI run 50825228578](https://github.com/tahahaseeb/Editlow/actions/runs/50825228578)
+
+The public Dashboard, Videos and Recovery HTML, stylesheet, and four application modules matched their Git blobs byte for byte. Chromium 159.0.8154.112 passed the live judge journey using generated WebM video in a disposable context:
+
+- Created a client and video, attached and played the clip, changed its status and deadline, and added two timestamped notes. Reload preserved the attachment, metadata, and newest-first notes. Playback worked after reload.
+- Replaced the clip, downloaded identical bytes, and removed it with the keyboard. Focus returned to the picker, and a reload preserved both the removal and notes.
+- Found the video using search, status filtering and sorting. It appeared in the Dashboard overdue and revision queues and on the Deadlines page.
+- Exported JSON containing the saved client and notes with video bytes excluded. Recovery displayed the same attachment limitation.
+- Tested attachment layout at 320, 390, 768 and 1440 px without horizontal overflow. The journey produced no uncaught page errors, console errors, or failing same-site responses.
 
 ## Local challenge candidate
 
-The proposed release uses local base `f983e386ea8533fcc2dd9b6029ae6feca0668953` with the following 14 product and documentation paths overlaid. The candidate has no commit SHA yet.
+The tested overlay uses base `f983e386ea8533fcc2dd9b6029ae6feca0668953`. The following 14 paths were committed in the application release above. The subsequent evidence update changed documentation only.
 
 | Scope | Paths |
 | --- | --- |
@@ -30,7 +42,7 @@ The proposed release uses local base `f983e386ea8533fcc2dd9b6029ae6feca0668953` 
 | Browser acceptance | `.github/scripts/attachment-acceptance.mjs`, `.github/scripts/backup-acceptance.mjs` |
 | Documentation | `README.md`, `AGENTS.md`, `evidence/README.md`, `docs/storage-recovery.md` |
 
-The published Pages deployment checked on 21 December 2026 was [`410eb1a`](https://github.com/tahahaseeb/Editlow/commit/410eb1a2f20d157ca4f79bfcc04eb2b66a3f4e36). That build had no attachment controls. [Pages deployment run](https://github.com/tahahaseeb/Editlow/actions/runs/50544908781)
+Before the attachment release, Pages served [`410eb1a`](https://github.com/tahahaseeb/Editlow/commit/410eb1a2f20d157ca4f79bfcc04eb2b66a3f4e36). That build had no attachment controls. [Earlier Pages deployment run](https://github.com/tahahaseeb/Editlow/actions/runs/50544908781)
 
 ### Local verification on 21 December 2026
 

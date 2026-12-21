@@ -2,11 +2,11 @@
 
 Editlow is a browser-based video project tracker for freelance editors. Organize client work, track delivery deadlines and editing status, keep timestamped revision notes, and preview an attached video. Editlow manages the work around an edit. Use your video editing software to cut or render the footage.
 
-[Open the published Editlow build](https://tahahaseeb.github.io/Editlow/). The [Evidence Pack](evidence/README.md) identifies the revision tested for this release and separates local acceptance from the [historical Pages results](docs/release-status.md).
+[Open Editlow on GitHub Pages](https://tahahaseeb.github.io/Editlow/). The [Evidence Pack](evidence/README.md#published-challenge-release) links to the tested release commit, deployment, and production acceptance results.
 
 ## Try the judge demo
 
-1. Open the candidate using the local steps below. On **Dashboard**, choose **Add your first client** and create a fictional client called **Demo Studio**.
+1. Open the published app or follow the local steps below. Use a fresh browser profile for the demo. On **Dashboard**, choose **Add your first client** and create a fictional client called **Demo Studio**.
 2. Choose **Add your first video**, create **Sample Cut** with yesterday’s deadline, then open it by its title. Set its status to **Revision** and save.
 3. Use **Attach video** with a short synthetic clip under 50 MiB. Play it, reload the page to check persistence, and try downloading the attachment.
 4. Add two revision notes and verify that the newest appears first. Check **Deadlines** for the overdue video and **Dashboard** for the revision queue.
@@ -78,3 +78,18 @@ node --test
 ```
 
 The version should start with `v24.`. The built-in Node.js test runner runs the model and storage tests without the local HTTP server or an npm install.
+
+For the Chromium browser checks, run the local HTTP server on port `18365` instead of `8000`. Install Playwright outside the checkout and use a local Chromium executable. From PowerShell in the repository root:
+
+```powershell
+$editlowTools = Join-Path $env:TEMP 'editlow-acceptance'
+npm install --prefix $editlowTools --no-audit --no-fund --no-package-lock playwright@1.62.1
+$env:NODE_PATH = Join-Path $editlowTools 'node_modules'
+# Set CHROMIUM_PATH to the actual path of your installed Chromium or Chrome.
+$env:CHROMIUM_PATH = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+node .github/scripts/attachment-acceptance.mjs
+node .github/scripts/workspace-acceptance.mjs
+node .github/scripts/editlow-10f.mjs --local
+```
+
+The recovery and backup runners and their test environments are listed in the [Evidence Pack](evidence/README.md#local-verification-on-21-december-2026).
