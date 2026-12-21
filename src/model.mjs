@@ -142,14 +142,23 @@ export function deadlineList(data, today) {
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }
 
-export function videoWorkspaceRows(data, { query = '', clientId = '', status = '', sort = 'deadline' }, today) {
+export function videoWorkspaceRows(data, { query = '', clientId = '', status = '', sort = 'priority' }, today) {
   const term = query.trim().toLowerCase();
   const clients = new Map(data.clients.map(client => [client.id, client.name]));
+  function priority(video) {
+    if (video.status === 'Done') return 4;
+    if (!video.deadline) return 3;
+    if (video.deadline < today) return 0;
+    return video.deadline === today ? 1 : 2;
+  }
   return data.videos
     .filter(video => (!clientId || video.clientId === clientId) &&
       (!status || video.status === status) && video.title.toLowerCase().includes(term))
-    .sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) :
-      (a.deadline ?? '9999-99-99').localeCompare(b.deadline ?? '9999-99-99'))
+    .sort((a, b) => {
+      if (sort === 'title') return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+      const byPriority = sort === 'priority' ? priority(a) - priority(b) : 0;
+      return byPriority || (a.deadline ?? '9999-99-99').localeCompare(b.deadline ?? '9999-99-99');
+    })
     .map(({ id, clientId, title, status, deadline, revisionNotes }) => ({
       id, clientId, title, status, deadline, clientName: clients.get(clientId), noteCount: revisionNotes.length,
       urgency: status === 'Done' || !deadline ? '' : deadline < today ? 'Overdue' : deadline === today ? 'Today' : '',

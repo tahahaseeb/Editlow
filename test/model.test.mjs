@@ -283,10 +283,18 @@ test('deadlines preserve ties and mark only dates before local today overdue', (
     { ...b, clientId: 'one', title: 'Same Cut', status: 'Revision', deadline: '2028-02-29' },
     { ...c, clientId: 'two', title: 'Same Cut', status: 'Revision', deadline: null },
     { ...d, clientId: 'one', title: 'A completed cut', status: 'Done' },
+    { ...a, id: 'upcoming', clientId: 'two', title: 'Upcoming Cut', deadline: '2028-03-02' },
+    { ...a, id: 'overdue', clientId: 'two', title: 'Overdue Cut', deadline: '2028-02-28' },
   ] };
   const unchanged = structuredClone(workspace);
   const all = videoWorkspaceRows(workspace, {}, '2028-02-29');
-  assert.deepEqual(all.map(row => [row.id, row.urgency]), [[d.id, ''], [a.id, 'Today'], [b.id, 'Today'], [c.id, '']]);
+  assert.deepEqual(all.map(row => [row.id, row.urgency]),
+    [['overdue', 'Overdue'], [a.id, 'Today'], [b.id, 'Today'], ['upcoming', ''], [c.id, ''], [d.id, '']]);
+  const nextDay = videoWorkspaceRows(workspace, {}, '2028-03-01');
+  assert.deepEqual(nextDay.map(row => [row.id, row.urgency]),
+    [['overdue', 'Overdue'], [a.id, 'Overdue'], [b.id, 'Overdue'], ['upcoming', ''], [c.id, ''], [d.id, '']]);
+  assert.deepEqual(videoWorkspaceRows(workspace, {sort:'deadline'}, '2028-02-29').map(row => row.id),
+    [d.id, 'overdue', a.id, b.id, 'upcoming', c.id]);
   const filtered = videoWorkspaceRows(workspace,
     { clientId: 'one', status: 'Revision', query: '  same CUT ', sort: 'title' }, '2028-03-01');
   assert.deepEqual(filtered.map(row => [row.id, row.urgency, row.clientName, row.noteCount]),

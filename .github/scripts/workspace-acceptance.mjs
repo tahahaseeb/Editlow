@@ -72,6 +72,8 @@ try {
   assert.ok(await page.locator('nav').isHidden());
   await page.click('.toggle');
   await page.click('.help');
+  const help = page.getByRole('dialog', { name: 'Workspace help' });
+  assert.match(await help.innerText(), /Select a video by its title\. Under Video details.*Save changes\. In Revision notes.*Add note/);
   await page.keyboard.press('Escape');
   await focused('.help');
   await tabTo('[data-first-client]');
@@ -90,6 +92,20 @@ try {
   await tabTo('[data-first-video]');
   await page.keyboard.press('Enter');
   await focused('[name=title]');
+  assert.ok(await page.locator('[data-new-video]').isHidden());
+  assert.ok(await page.locator('[data-empty-new]').isHidden());
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await focused('[data-new-video]');
+  await page.keyboard.press('Enter');
+  await focused('[name=title]');
+  assert.match(page.url(), /#video-form$/);
+  for (const width of [1440, 768, 320, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    await fits();
+    assert.ok(await page.locator('[data-new-video]').isHidden());
+    assert.ok(await page.locator('[data-empty-new]').isHidden());
+    assert.ok(await page.getByRole('button', {name: 'Add video', exact: true}).isVisible());
+  }
   console.log('PASS keyboard first-client and first-video handoff at 390px');
   const title = 'Sample Cut 1 <i>draft</i>';
   await page.fill('[name=title]', title);
@@ -116,6 +132,7 @@ try {
   await page.waitForSelector('#activity time');
   console.log('PASS workspace summary, deadline notifications and editing shortcut');
   assert.equal(await page.innerText('#overdue strong'), title);
+  assert.ok(await page.locator('[data-overdue-preview]').isHidden());
   assert.match(await page.innerText('#overdue .overdue'), /Overdue/);
   assert.equal(await page.innerText('#activity small'), 'Trim intro <b>here</b>');
   assert.equal(await page.locator('.feed i, .feed b').count(), 0);
@@ -202,6 +219,15 @@ try {
   const backup = page.getByRole('button', { name: 'Export backup', exact: true });
   assert.equal(await backup.innerText(), 'Export backup');
   assert.equal(await backup.getAttribute('aria-describedby'), 'privacy');
+  const backupCard = page.getByRole('region', { name: 'Backup & recovery', exact: true });
+  assert.ok(await backupCard.getByText('Editlow cannot restore a downloaded JSON backup.', {exact: true}).isVisible());
+  assert.equal(await backupCard.getByRole('link', {name: 'No conflicts detected', exact: true}).count(), 0);
+  const recoveryLink = backupCard.getByRole('link', {name: 'Review saved copies', exact: true});
+  const [recovery] = await Promise.all([page.waitForEvent('popup'), recoveryLink.click()]);
+  watchErrors(recovery);
+  await recovery.waitForURL(root + 'recovery.html');
+  await recovery.getByRole('heading', {name: 'Review saved copies', exact: true}).waitFor();
+  await recovery.close();
   await Promise.all([page.waitForEvent('download'), backup.click()]);
   assert.equal(await page.innerText('[data-export]'), 'Download requested');
   await page.reload();
@@ -248,7 +274,8 @@ try {
   await focused('.alerts');
   console.log('PASS cross-tab alert counts, focus after reordering, removal, empty list and control retention');
   await other.evaluate(() => localStorage.setItem('editlow', '{'));
-  await page.waitForSelector('[data-recovery]:has-text("Review conflicting copies")');
+  await page.waitForSelector('[data-recovery]:has-text("Conflicting copies detected")');
+  assert.ok(await recoveryLink.isVisible());
   assert.equal(await page.innerText('[data-database]'), 'Editing paused');
   await fits();
   assert.deepEqual(errors, []);
@@ -267,15 +294,22 @@ try {
       {id: 'revision', clientId: 'demo', title: 'Revision sample', status: 'Revision', deadline: null, revisionNotes: []},
       {id: 'another-revision', clientId: 'demo', title: 'Another revision', status: 'Revision', deadline: null, revisionNotes: []},
       {id: 'done', clientId: 'demo', title: 'Completed sample', status: 'Done', deadline: '2000-01-01', revisionNotes: []},
+      ...Array.from({length: 6}, (_, index) => ({
+        id: 'overdue-' + index, clientId: 'demo', title: 'Overdue delivery ' + index,
+        status: 'Editing', deadline: '2000-02-0' + (index + 1), revisionNotes: [],
+      })),
     ] }));
   });
   await review.goto(root);
   const revisionQueue = review.getByRole('list', { name: 'Needs revision' });
   const revisionLink = revisionQueue.getByRole('link', { name: 'Revision sample Demo Studio Revision', exact: true });
   await revisionLink.waitFor();
-  for (const width of [1440, 390]) {
+  const previews = review.locator('[data-overdue-preview]');
+  for (const width of [1440, 768, 390, 320]) {
     await review.setViewportSize({ width, height: 820 });
-    assert.equal(await review.innerText('#overdue strong'), 'Overdue sample');
+    assert.equal(await review.locator('#overdue strong').first().innerText(), 'Overdue sample');
+    assert.equal(await review.locator('#overdue a').count(), 5);
+    assert.equal(await previews.locator('span').innerText(), '5 of 7 overdue');
     assert.deepEqual(await review.locator('#due strong').allTextContents(), ['Next delivery', 'Later delivery']);
     assert.equal(await revisionLink.locator('strong').innerText(), 'Revision sample');
     assert.equal(await revisionLink.locator('.status-tag').innerText(), 'Revision');
@@ -284,6 +318,10 @@ try {
   assert.equal(await revisionLink.getAttribute('href'), 'videos.html?clientId=demo&videoId=revision#notes');
   assert.equal(await review.locator('button').first().evaluate(node => getComputedStyle(node).transitionDuration), '0s');
   assert.ok(await review.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await previews.getByRole('link', {name: 'See full deadlines list', exact: true}).click();
+  await review.locator('body[data-storage="ready"] .deadline-list').waitFor();
+  assert.equal(await review.locator('.deadline-list strong').count(), 7);
+  await review.goBack();
   await revisionLink.press('Enter');
   await review.waitForFunction(() => document.activeElement.matches('#video-notes-title'));
   assert.deepEqual(errors, []);
@@ -332,6 +370,8 @@ try {
         make('other', 'b', 'Shared title', 'Revision', null),
         make('done', 'a', 'Completed sample', 'Done', '2000-01-01'),
         make('open', 'a', 'Open sample', 'Editing', null),
+        make('past', 'b', 'Late sample', 'Editing', '2030-01-01'),
+        make('future', 'b', 'Scheduled sample', 'Pending', '2030-01-03'),
       ],
     }));
   });
@@ -345,14 +385,20 @@ try {
   const clientFilter = videos.getByRole('combobox', {name: 'Client', exact: true});
   const statusFilter = videos.getByRole('combobox', {name: 'Status', exact: true});
   const sortBy = videos.getByRole('combobox', {name: 'Sort', exact: true});
-  await resultCount.filter({hasText:/^5 videos$/}).waitFor();
+  await resultCount.filter({hasText:/^7 videos$/}).waitFor();
   assert.deepEqual(await clientFilter.locator('option').allTextContents(), ['All clients','Demo Studio (1)','Demo Studio (2)']);
-  assert.deepEqual(await rowIds(), ['done','first','tie','other','open']);
+  assert.equal(await sortBy.inputValue(), 'priority');
+  assert.deepEqual(await rowIds(), ['past','first','tie','future','other','open','done']);
+  await sortBy.selectOption('deadline');
+  assert.deepEqual(await rowIds(), ['done','past','first','tie','future','other','open']);
+  await sortBy.selectOption('priority');
   assert.equal(await videos.locator('[data-record-id="done"] time').innerText(), '2000-01-01');
   assert.equal(await videos.locator('[data-record-id="open"] .video-row-date').innerText(), 'No deadline');
   assert.equal(await videos.locator('[data-record-id="first"] time').innerText(), 'Today · 2030-01-02');
   await videos.clock.fastForward(15_000);
   await videos.locator('[data-record-id="first"] [data-urgency="Overdue"]').waitFor();
+  assert.equal(await videos.locator('[data-record-id="future"] time').innerText(), 'Today · 2030-01-03');
+  assert.deepEqual(await rowIds(), ['past','first','tie','future','other','open','done']);
   await clientFilter.selectOption('a');
   await statusFilter.selectOption('Revision');
   await query.fill('  SHARED ');

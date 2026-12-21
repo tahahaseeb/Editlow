@@ -77,6 +77,10 @@ export function setupDashboard() {
   const revisionHeading = document.querySelector('#revision-title');
   revisionHeading.tabIndex = -1;
   const countList = document.querySelector('#counts');
+  const overduePreview = document.querySelector('[data-overdue-preview]');
+  const overdueCount = overduePreview.querySelector('span');
+  const allDeadlines = work.querySelector('.dashboard-work-heading a');
+  const deadlineLimit = 5;
   const history = document.querySelector('#history');
   const more = document.querySelector('#see-all');
   let records;
@@ -122,11 +126,15 @@ export function setupDashboard() {
       time.classList.toggle('overdue', video.overdue);
     }
     const focusedDeadline = active.closest('#overdue, #due') && active.href;
-    renderFeed('#overdue', overdue.slice(0, 5), deadlineRow);
-    renderFeed('#due', upcoming.slice(0, 5), deadlineRow);
+    const preview = overdue.slice(0, deadlineLimit);
+    renderFeed('#overdue', preview, deadlineRow);
+    renderFeed('#due', upcoming.slice(0, deadlineLimit), deadlineRow);
+    overduePreview.hidden = preview.length === overdue.length;
+    if (!overduePreview.hidden) overdueCount.textContent = preview.length + ' of ' + overdue.length + ' overdue';
+    if (overduePreview.hidden && overduePreview.contains(active)) allDeadlines.focus({ preventScroll: true });
     if (focusedDeadline && !document.activeElement.closest('#overdue, #due')) {
       const link = [...work.querySelectorAll('#overdue a, #due a')].find(item => item.href === focusedDeadline);
-      (link ?? document.querySelector('.dashboard-work-heading a')).focus({ preventScroll: true });
+      (link ?? allDeadlines).focus({ preventScroll: true });
     }
     renderFeed('#revision-queue', revisions, revisionRow, false, revisionHeading);
 

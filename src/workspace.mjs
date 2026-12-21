@@ -108,7 +108,7 @@ export function setupWorkspace() {
     <dialog id="help" aria-labelledby="help-title">
       <div class="dialog-heading"><h2 id="help-title">Workspace help</h2><button class="plain" aria-label="Close"><i data-icon="close"></i></button></div>
       <h3>Organize your work</h3>
-      <p>Start in Clients. Open a client to add a video, then use Edit Video to update its status or deadline. Expand Revision notes to record feedback.</p>
+      <p>In Clients, open a client and choose New video to add work. Select a video by its title. Under Video details, edit its title, status or deadline and select Save changes. In Revision notes, select Add note to save feedback and review earlier notes with their timestamps.</p>
       <h3>Find an item</h3>
       <p>Press Ctrl K or ⌘ K to search clients and videos. Use Tab to reach a result, Enter to open it and Escape to close the dialog.</p>
       <h3>Protect your data</h3>

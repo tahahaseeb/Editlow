@@ -30,8 +30,8 @@ function setPause(problem, saved = false) {
   if (document.querySelector('.data-strip')) {
     const conflict = problem instanceof LegacyConflict;
     document.querySelector('[data-database]').textContent = paused ? 'Editing paused' : 'IndexedDB connected';
-    document.querySelector('[data-recovery]').textContent = conflict ? 'Review conflicting copies' :
-      paused ? 'Review saved copies' : 'No conflicts detected';
+    document.querySelector('[data-recovery]').textContent = conflict ? 'Conflicting copies detected' :
+      paused ? 'Recovery review available' : 'No conflicts detected';
     if (document.querySelector('#export-backup').hidden) {
       document.querySelector('[data-export]').textContent = 'Backup unavailable';
     }
@@ -442,9 +442,10 @@ function setupVideos(form, storage, data, params) {
   }
 
   function openCreate(moveFocus = true) {
-    if (!clientId || location.hash !== '#video-form') return;
+    if (!clientId || location.hash !== '#video-form') return false;
     editor.hidden = false;
     if (moveFocus) title.focus();
+    return true;
   }
 
   if (clientId) {
@@ -462,16 +463,20 @@ function setupVideos(form, storage, data, params) {
       saved.textContent = '';
       editor.hidden = true;
       if (location.hash === '#video-form') history.replaceState(history.state, '', videoUrl(clientId));
+      render();
       document.querySelector('[data-new-video]').focus();
     };
-    window.addEventListener('hashchange', () => openCreate());
+    window.addEventListener('hashchange', () => {
+      if (openCreate()) render();
+    });
   }
 
   openCreate(!history.state?.editlowVideos?.videoId);
-  return setupVideoList(data, clientId);
+  const render = setupVideoList(data, clientId, editor);
+  return render;
 }
 
-function setupVideoList(initial, scope) {
+function setupVideoList(initial, scope, editor) {
   const list = document.querySelector('.video-list');
   const heading = document.querySelector('h1');
   const search = list.querySelector('[name="video-search"]');
@@ -492,7 +497,7 @@ function setupVideoList(initial, scope) {
   search.value = previous?.query ?? '';
   for (const value of videoStatuses) status.add(new Option(value, value));
   status.value = videoStatuses.includes(previous?.status) ? previous.status : '';
-  sort.value = previous?.sort === 'title' ? 'title' : 'deadline';
+  if (previous?.sort === 'title' || previous?.sort === 'deadline') sort.value = previous.sort;
   client.disabled = Boolean(scope);
 
   function saveListState(videoId) {
@@ -501,7 +506,7 @@ function setupVideoList(initial, scope) {
     } }, '');
   }
 
-  function render(current) {
+  function render(current = data) {
     data = current;
     const owner = data.clients.find(item => item.id === scope);
     if (scope && !owner) throw new Error('Client no longer exists.');
@@ -527,9 +532,9 @@ function setupVideoList(initial, scope) {
     }
 
     const newOwner = client.value || (data.clients.length === 1 ? data.clients[0].id : '');
-    create.hidden = !newOwner;
+    create.hidden = !editor.hidden || !newOwner;
     if (newOwner) create.href = videoUrl(newOwner) + '#video-form';
-    choose.hidden = Boolean(newOwner) || !data.clients.length;
+    choose.hidden = !editor.hidden || Boolean(newOwner) || !data.clients.length;
 
     const rows = videoWorkspaceRows(data, {
       query: search.value, clientId: client.value, status: status.value, sort: sort.value,
@@ -575,7 +580,7 @@ function setupVideoList(initial, scope) {
     if (count.textContent !== result) count.textContent = result;
     const hasVideos = data.videos.some(video => !scope || video.clientId === scope);
     noClients.hidden = data.clients.length > 0;
-    emptyCreate.hidden = !data.clients.length || hasVideos;
+    emptyCreate.hidden = !editor.hidden || !data.clients.length || hasVideos;
     clear.hidden = !hasVideos;
     emptyState.querySelector('h2').textContent = !data.clients.length ? 'Add a client first' :
       hasVideos ? 'No videos match' : 'No videos yet';
