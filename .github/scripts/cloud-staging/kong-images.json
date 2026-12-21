@@ -1,0 +1,39 @@
+{
+  "platform": "linux/amd64",
+  "supabaseCliVersion": "2.84.2",
+  "verificationMethod": "OCI Registry HTTP API v2: resolve tag, select linux/amd64, verify manifest and config SHA-256 and image platform",
+  "images": {
+    "kong": {
+      "repository": "docker.io/library/kong",
+      "version": "2.8.1",
+      "source": "https://registry-1.docker.io/v2/library/kong/manifests/2.8.1",
+      "tagDigest": "sha256:1b53405d8680a09d6f44494b7990bf7da2ea43f84a258c59717d4539abf09f6d",
+      "digest": "sha256:e21b0b793879ab96720ed4188f9441260273f4bf775bcbff8d435e019ffb759a",
+      "configDigest": "sha256:3cefb958bcd694597b65adc00053a762b1f9a6df3c6031af528d052d75a64e1a"
+    },
+    "postgres": {
+      "repository": "public.ecr.aws/supabase/postgres",
+      "version": "17.6.1.095",
+      "source": "https://public.ecr.aws/v2/supabase/postgres/manifests/17.6.1.095",
+      "tagDigest": "sha256:965e2dfb5a23a0d6541b6106541e777b303656ebabd4e878746b189d550c0a66",
+      "digest": "sha256:4c087262afbfbb47da86e2863a52d7e424eb21ab589f732d77eeaab51be8e521",
+      "configDigest": "sha256:972aabc75779f6e535f87e1669f36edbab02cdf8bf3f47d13579963c119adefb"
+    },
+    "auth": {
+      "repository": "public.ecr.aws/supabase/gotrue",
+      "version": "v2.188.1",
+      "source": "https://public.ecr.aws/v2/supabase/gotrue/manifests/v2.188.1",
+      "tagDigest": "sha256:87db8c737af49a64236c461882ed3925f8b1e5c2c47176c64694dedc65153573",
+      "digest": "sha256:61f1099e790c4f364b70d6fb92cc07e5f90275abf2cf690ff045c63f1d96ee4b",
+      "configDigest": "sha256:b061f1fa636f31bc01de0a791986352e82772760cce8e1d55bbec6f552930a1e"
+    },
+    "postgrest": {
+      "repository": "public.ecr.aws/supabase/postgrest",
+      "version": "v14.7",
+      "source": "https://public.ecr.aws/v2/supabase/postgrest/manifests/v14.7",
+      "tagDigest": "sha256:8b53afca2e239bc90a0facdb880710232886c38dae5743a57d66056e96d5596a",
+      "digest": "sha256:1791139f50b4939d738c5b0009329aa9e9d4be0a960b6b580c4944b16e157b95",
+      "configDigest": "sha256:dfbce466e2fc4abe7d9bbd81284144b7acc50e220e033edbf85f2071f565ceee"
+    }
+  }
+}

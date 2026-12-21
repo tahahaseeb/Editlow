@@ -4,7 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { proveRealtimeDisabled, realtimeHandshake, realtimeOutcome } from './gateway.mjs';
+import { backendEndpointSnapshot, collectRealtimeEvidence, gatewayCheck, gatewayFailureId, recreateReplacementGateway,
+  verifyRecreation, verifyReplacementApi, verifyReplacementGateway } from './gateway.mjs';
+import { verifyStartedStack } from './kong-runtime.mjs';
 import { policyInventorySql, verifyPolicyInventory } from './policies.mjs';
 import { databaseImageId, verifyRoleCatalog } from './roles.mjs';
 import { runRequiredNodeTests, stagingRunner } from './test-gate.mjs';
@@ -16,15 +18,17 @@ const names = ['profiles', 'clients', 'videos', 'revision_notes', 'import_confir
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 let key;
 let databaseEnv;
+let root;
 
 function command(file, args, options = {}) {
+  if (file === 'docker') args = ['--host', 'unix:///var/run/docker.sock', ...args];
   return execFileSync(file, args, { encoding: 'utf8', stdio: 'pipe', timeout: 30000, ...options }).trim();
 }
 
 function configure() {
   assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
   assert.match(project, /^editlow-ci-[0-9]+-[0-9]+$/);
-  const root = join(process.env.RUNNER_TEMP, project.replace('editlow-ci-', 'editlow-cloud-'));
+  root = join(process.env.RUNNER_TEMP, project.replace('editlow-ci-', 'editlow-cloud-'));
   const status = JSON.parse(readFileSync(join(root, 'status.json'), 'utf8'));
   const endpoint = new URL(status.API_URL);
   assert.ok(['127.0.0.1', 'localhost'].includes(endpoint.hostname));
@@ -75,44 +79,17 @@ function verifyContainers() {
   return containers;
 }
 
-function verifyRealtimeUpstream(containers) {
-  const gateway = containers.find(container => container.Name === `/supabase_kong_${project}`);
-  assert.ok(gateway?.State.Running && Number.isSafeInteger(gateway.State.Pid) && gateway.State.Pid > 0);
-  const [network] = JSON.parse(command('docker', ['network', 'inspect', `supabase_network_${project}`]));
-  const config = join(process.env.RUNNER_TEMP, project.replace('editlow-ci-', 'editlow-cloud-'), 'supabase', 'config.toml');
-  const configuredDisabled = command('python3', ['-c', `import sys, tomllib
-with open(sys.argv[1], 'rb') as file:
-    config = tomllib.load(file)
-assert config['project_id'] == sys.argv[2] and config['realtime']['enabled'] is False
-print('disabled')`, config, project]) === 'disabled';
+function verifyReplacement(containers) {
+  const configPath = join(root, 'supabase', 'config.toml');
+  verifyReplacementGateway(collectRealtimeEvidence({ project, containers, configPath, command, replacement: true }));
+}
 
-  function gatewayInventory(resource) {
-    // Read-only Admin API inside the verified Kong container's network namespace.
-    // The Admin listener remains internal and is never published on the host.
-    const page = JSON.parse(command('sudo', ['-n', 'nsenter', '--target', String(gateway.State.Pid), '--net', '--',
-      'curl', '--noproxy', '*', '--fail', '--silent', '--max-time', '5', `http://127.0.0.1:8001/${resource}?size=1000`]));
-    assert.ok(Array.isArray(page.data) && !page.next && !page.offset);
-    return page.data;
-  }
-
-  const dns = JSON.parse(command('sudo', ['-n', 'nsenter', '--target', String(gateway.State.Pid), '--net', '--',
-    process.execPath, '--input-type=module', '-e', `
-      import { Resolver } from 'node:dns/promises';
-      const resolver = new Resolver({ timeout: 1500, tries: 1 });
-      resolver.setServers(['127.0.0.11']);
-      const project = process.argv[1];
-      const rest = await resolver.resolve4('supabase_rest_' + project);
-      const upstream = await Promise.all(['A', 'AAAA', 'CNAME'].map(async type => {
-        try { return await resolver.resolve('supabase_realtime_' + project, type); }
-        catch (error) {
-          if (error.code === 'ENOTFOUND' || error.code === 'ENODATA') return 'not-found';
-          throw error;
-        }
-      }));
-      console.log(JSON.stringify({ rest, upstream }));`, project]));
-
-  return proveRealtimeDisabled({ project, configuredDisabled, gateway, network, containers,
-    routes: gatewayInventory('routes'), services: gatewayInventory('services'), upstreams: gatewayInventory('upstreams'), dns });
+function verifySameContainers(snapshot) {
+  const identity = containers => containers.map(container =>
+    [container.Id, container.Image, container.State.Pid, container.State.StartedAt]).sort((a, b) => a[0].localeCompare(b[0]));
+  const current = verifyContainers();
+  assert.deepEqual(identity(current), identity(snapshot));
+  assert.deepEqual(backendEndpointSnapshot(project, current), backendEndpointSnapshot(project, snapshot));
 }
 
 const psqlArgs = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
@@ -144,7 +121,7 @@ async function request(path, { token, method = 'GET', body, schema = 'editlow_ap
     const response = await fetch(api + path, { method, headers, redirect: 'error', signal: AbortSignal.timeout(26000),
       body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json().catch(() => null);
-    return { status: response.status, ok: response.ok, data };
+    return { status: response.status, ok: response.ok, data, headers: response.headers };
   } catch {
     // Transport failure is never accepted as an authorization denial.
     return { status: 0, ok: false };
@@ -165,12 +142,14 @@ async function owner() {
   return { id: user.id, token };
 }
 
-async function verifyApiBoundary(disabledUpstreamVerified) {
+async function verifyApiBoundary() {
   const user = await owner();
   const own = await request('/rest/v1/profiles?select=user_id', { token: user.token });
   assert.ok(own.ok && own.data?.length === 1 && own.data[0].user_id === user.id);
+  assert.match(own.headers.get('x-kong-upstream-latency'), /^\d+$/);
   const anon = await request('/rest/v1/profiles?select=user_id');
   assert.ok([401, 403].includes(anon.status));
+  assert.match(anon.headers.get('x-kong-upstream-latency'), /^\d+$/);
   const surface = await request('/rest/v1/', { token: user.token, accept: 'application/openapi+json' });
   assert.ok(surface.ok && surface.data?.paths);
   assert.deepEqual(Object.keys(surface.data.paths).sort(), ['/', '/clients', '/profiles', '/revision_notes', '/videos',
@@ -192,13 +171,8 @@ async function verifyApiBoundary(disabledUpstreamVerified) {
   for (const schema of ['auth', 'public', 'graphql_public']) {
     assert.equal((await request('/rest/v1/profiles', { token: user.token, schema })).status, 406);
   }
-  const graph = await request('/graphql/v1', { token: user.token, method: 'POST', body: {
-    query: '{ __schema { queryType { fields { name } } } }',
-  } });
-  assert.ok([401, 403, 404, 406].includes(graph.status));
-  const realtimeStatus = await realtimeHandshake({ api, key, token: user.token });
-  console.log(`PASS: Realtime ${realtimeOutcome(realtimeStatus, disabledUpstreamVerified)} (HTTP ${realtimeStatus}).`);
-  console.log('PASS: live owner/anonymous controls, API inventory, and private and GraphQL surface checks.');
+  await verifyReplacementApi({ api, key, user });
+  console.log('PASS: Auth and PostgREST controls, readiness boundary, GraphQL denial, and Realtime no-route probes.');
 }
 
 function existingRunner() {
@@ -357,7 +331,8 @@ let phase = 'local target guard';
 try {
   configure();
   phase = 'container and exposure configuration';
-  const containers = verifyContainers();
+  verifyStartedStack(project, root, args => command('docker', args));
+  const containers = gatewayCheck('GATEWAY_DOCKER_INSPECTION', verifyContainers);
   phase = 'PostgreSQL role inventory and memberships';
   verifyDatabaseRoles();
   phase = 'exact PostgreSQL RLS policy inventory';
@@ -365,10 +340,28 @@ try {
   phase = 'migration and effective PostgreSQL grants';
   sql(readFileSync(new URL('./database.sql', import.meta.url), 'utf8'));
   console.log(`PASS: first migration, effective privileges, RLS, and RPC inventory on PostgreSQL ${sql('show server_version;')}.`);
-  phase = 'Realtime gateway routing and disabled upstream';
-  const disabledUpstreamVerified = verifyRealtimeUpstream(containers);
-  phase = 'API exposure gate';
-  await verifyApiBoundary(disabledUpstreamVerified);
+  phase = 'initial replacement gateway inventory and API controls';
+  verifyReplacement(containers);
+  await verifyApiBoundary();
+  verifySameContainers(containers);
+  phase = 'recreate replacement gateway';
+  verifyStartedStack(project, root, args => command('docker', args));
+  const gateway = containers.find(container => container.Name === `/supabase_kong_${project}`);
+  const replaced = recreateReplacementGateway({ project, root, gateway, command });
+  await until(() => {
+    try { command('docker', ['container', 'exec', replaced.id, 'kong', 'health'], { timeout: 2000 }); return true; }
+    catch { return false; }
+  });
+  verifyStartedStack(project, root, args => command('docker', args));
+  const after = gatewayCheck('GATEWAY_DOCKER_INSPECTION', verifyContainers);
+  assert.ok(after.some(container => container.Id === replaced.id));
+  const oldAbsent = command('docker', ['container', 'ls', '--all', '--quiet', '--no-trunc', '--filter', `id=${replaced.oldId}`]) === '';
+  verifyRecreation(project, containers, after, oldAbsent);
+  phase = 'recreated replacement gateway inventory and API controls';
+  verifyReplacement(after);
+  await verifyApiBoundary();
+  verifySameContainers(after);
+  console.log('PASS: replacement Kong was recreated with unchanged backends and fresh inventory and API evidence.');
   phase = 'existing staging test runner';
   existingRunner();
   phase = 'ordinary-write-first lock ordering';
@@ -378,8 +371,9 @@ try {
   phase = 'post-receipt rollback';
   await rollbackAfterReceipt();
   console.log('NOT TESTED: ingress rate limiting and HTTP request-size enforcement.');
-} catch {
+} catch (error) {
   // Child errors can contain database output, local credentials or fixture data.
-  console.error(`FAIL: ${phase}. Raw child output is withheld.`);
+  const diagnostic = gatewayFailureId(error);
+  console.error(`FAIL: ${phase}${diagnostic ? ` [${diagnostic}]` : ''}. Raw child output is withheld.`);
   process.exitCode = 1;
 }

@@ -4,8 +4,11 @@ umask 077
 
 project=${EDITLOW_STAGE_PROJECT:?Missing disposable project ID}
 [[ ${RUNNER_ENVIRONMENT:-} == github-hosted && ${RUNNER_OS:-} == Linux ]]
-[[ $project =~ ^editlow-ci-[0-9]+-[0-9]+$ ]]
+[[ $project =~ ^editlow-ci-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}$ ]]
 root=${RUNNER_TEMP:?Missing runner temporary directory}/editlow-cloud-${project#editlow-ci-}
+runtime=${GITHUB_WORKSPACE:?Missing workflow checkout}/.github/scripts/cloud-staging/kong-runtime.mjs
+export DOCKER_HOST=unix:///var/run/docker.sock
+unset DOCKER_CONTEXT
 
 docker_output() {
   local output
@@ -24,6 +27,8 @@ case ${1:-} in
       exit 1
     fi
     command -v psql >/dev/null
+    # This workflow has no hosted Supabase authorization or image registry override.
+    [[ -z ${SUPABASE_ACCESS_TOKEN:-}${INTERNAL_IMAGE_REGISTRY:-}${SUPABASE_INTERNAL_IMAGE_REGISTRY:-} ]]
     if ! supabase_version=$(supabase --version); then
       echo 'FAIL: could not read the Supabase CLI version.' >&2
       exit 1
@@ -70,10 +75,10 @@ text = path.read_text()
 sections = re.split(r'(?m)^(\[[^\n]+\]\s*\n)', text)
 settings = {
     '': {'project_id': f'"{sys.argv[1]}"'},
-    '[api]': {'schemas': '["editlow_api"]', 'extra_search_path': '["extensions"]', 'port': '54321'},
+    '[api]': {'enabled': 'true', 'schemas': '["editlow_api"]', 'extra_search_path': '["extensions"]', 'port': '54321'},
     '[db]': {'port': '54322', 'major_version': '17'},
     '[db.migrations]': {'enabled': 'true'},
-    '[auth]': {'enable_signup': 'true', 'enable_anonymous_sign_ins': 'false'},
+    '[auth]': {'enabled': 'true', 'enable_signup': 'true', 'enable_anonymous_sign_ins': 'false'},
     '[auth.email]': {'enable_signup': 'true', 'enable_confirmations': 'false'},
     '[db.seed]': {'enabled': 'false'},
     '[db.pooler]': {'enabled': 'false'},
@@ -99,44 +104,30 @@ path.write_text(text)
 PY
     mkdir -p supabase/migrations
     cp "$migration" supabase/migrations/20260101000000_editlow.sql
-    [[ ! -e supabase/.temp/project-ref ]]
-    if ! supabase start >startup.log 2>&1; then
+    [[ ! -e supabase/.temp/project-ref && ! -L supabase/.temp/project-ref ]]
+    node "$runtime" prepare "$project" "$root"
+    if ! supabase start --exclude kong >startup.log 2>&1; then
       echo 'FAIL: local startup or first migration failed. Raw CLI logs are withheld.' >&2; exit 1
     fi
+    node "$runtime" verify "$project" "$root"
     if ! supabase status -o json >status.json 2>status.log; then
       echo 'FAIL: could not read local stack status.' >&2; exit 1
     fi
     echo 'PASS: CLI startup and migration step completed for the disposable project.'
     ;;
   stop)
-    if [[ ! -d $root ]]; then exit 0; fi
-    stop_failed=0
-    if [[ -f $root/supabase/config.toml ]]; then
-      if ! (
-        cd "$root"
-        supabase stop --no-backup >stop.log 2>&1
-      ); then
-        stop_failed=1
-      fi
-    fi
-    # A canceled or failed startup may have left a subset of resources.
-    # com.supabase.cli.project is the pinned CLI's project label.
+    if [[ ! -e $root && ! -L $root ]]; then exit 0; fi
+    [[ -d $root && ! -L $root ]]
+    # Stop and remove only inspected project IDs. Do not let a label-only CLI
+    # cleanup remove an unexpected resource or create a backup on this runner.
+    node "$runtime" cleanup "$project" "$root"
     label="label=com.supabase.cli.project=$project"
-    containers=$(docker_output ps -aq --filter "$label")
-    if [[ -n $containers ]]; then mapfile -t ids <<< "$containers"; docker rm -f -v "${ids[@]}" >/dev/null; fi
-    volumes=$(docker_output volume ls -q --filter "$label")
-    if [[ -n $volumes ]]; then mapfile -t ids <<< "$volumes"; docker volume rm "${ids[@]}" >/dev/null; fi
-    networks=$(docker_output network ls -q --filter "$label")
-    if [[ -n $networks ]]; then mapfile -t ids <<< "$networks"; docker network rm "${ids[@]}" >/dev/null; fi
     containers=$(docker_output ps -aq --filter "$label")
     volumes=$(docker_output volume ls -q --filter "$label")
     networks=$(docker_output network ls -q --filter "$label")
     [[ -z $containers && -z $volumes && -z $networks ]]
-    rm -f -- "$root/status.json" "$root/startup.log" "$root/status.log" "$root/init.log" "$root/stop.log"
-    if [[ $stop_failed -ne 0 ]]; then
-      echo 'FAIL: Supabase stop failed; project-scoped Docker cleanup verified absence.' >&2
-      exit 1
-    fi
+    rm -f -- "$root/status.json" "$root/startup.log" "$root/status.log" "$root/init.log" \
+      "$root/kong.json" "$root/kong.sha256" "$root/kong.ownership"
     echo 'PASS: disposable project containers, volumes, and network are absent.'
     ;;
   *) exit 2 ;;

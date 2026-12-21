@@ -1,0 +1,86 @@
+{
+  "_format_version": "2.1",
+  "services": [
+    {
+      "name": "auth-v1",
+      "protocol": "http",
+      "host": "${AUTH_HOST}",
+      "port": 9999,
+      "path": "/",
+      "routes": [
+        {
+          "name": "auth-v1",
+          "paths": ["/auth/v1/"],
+          "protocols": ["http"],
+          "strip_path": true,
+          "preserve_host": false,
+          "path_handling": "v0"
+        }
+      ]
+    },
+    {
+      "name": "rest-v1",
+      "protocol": "http",
+      "host": "${REST_HOST}",
+      "port": 3000,
+      "path": "/",
+      "routes": [
+        {
+          "name": "rest-v1",
+          "paths": ["/rest/v1/"],
+          "protocols": ["http"],
+          "strip_path": true,
+          "preserve_host": false,
+          "path_handling": "v0"
+        }
+      ]
+    },
+    {
+      "name": "rest-ready",
+      "protocol": "http",
+      "host": "${REST_HOST}",
+      "port": 3001,
+      "path": "/ready",
+      "routes": [
+        {
+          "name": "rest-ready",
+          "paths": ["/rest-admin/v1/ready$"],
+          "methods": ["HEAD"],
+          "protocols": ["http"],
+          "strip_path": true,
+          "preserve_host": false,
+          "path_handling": "v0"
+        }
+      ]
+    },
+    {
+      "name": "graphql-denial",
+      "protocol": "http",
+      "host": "${REST_HOST}",
+      "port": 3000,
+      "path": "/rpc/graphql",
+      "routes": [
+        {
+          "name": "graphql-denial",
+          "paths": ["/graphql/v1$"],
+          "methods": ["POST"],
+          "protocols": ["http"],
+          "strip_path": true,
+          "preserve_host": false,
+          "path_handling": "v0",
+          "plugins": [
+            {
+              "name": "request-transformer",
+              "config": {
+                "replace": { "headers": ["content-profile:graphql_public"] },
+                "add": { "headers": ["content-profile:graphql_public"] }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "upstreams": [],
+  "plugins": []
+}
