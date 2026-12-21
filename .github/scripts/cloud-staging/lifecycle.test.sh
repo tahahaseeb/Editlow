@@ -295,6 +295,7 @@ for cli_result in success cli-failure prepare-failure; do
     sudo() { [[ $* == 'python3 -' || $* == 'systemctl restart docker' ]]; }
     python3() { [[ $* == '- editlow-ci-11-1' ]]; }
     supabase() {
+      [[ ! -v SUPABASE_INTERNAL_IMAGE_REGISTRY ]] || return 97
       case "$*" in
         --version) echo 2.84.2 ;;
         init) mkdir supabase; : > supabase/config.toml ;;
@@ -313,15 +314,33 @@ for cli_result in success cli-failure prepare-failure; do
       [[ $cli_result != prepare-failure ]]
     }
     export -f docker sudo python3 supabase node
+    if [[ $cli_result == success ]]; then
+      # Reproduce the environment exported by the pinned setup-cli action.
+      export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
+    fi
     if output=$("$BASH" .github/scripts/cloud-staging/lifecycle.sh start 2>&1); then
       [[ $cli_result == success && $(cat "$trace") == $'prepare\ncli\nverify\nstatus' ]]
     else
-      [[ $cli_result != success ]] || { printf '%s\n' "$output" >&2; exit 1; }
+      if [[ $cli_result == success ]]; then
+        printf 'FAIL: startup rejected the pinned setup-cli registry default.\n%s\n' "$output" >&2
+        exit 1
+      fi
       if [[ $cli_result == cli-failure ]]; then
         [[ $(cat "$trace") == $'prepare\ncli' && $output == *'local startup or first migration failed'* ]]
       else
         [[ $(cat "$trace") == prepare ]]
       fi
+    fi
+    if [[ $cli_result == success ]]; then
+      for restriction in SUPABASE_INTERNAL_IMAGE_REGISTRY=registry.invalid INTERNAL_IMAGE_REGISTRY=ghcr.io \
+        SUPABASE_ACCESS_TOKEN=disposable-test-placeholder; do
+        if output=$(env "$restriction" "$BASH" .github/scripts/cloud-staging/lifecycle.sh start 2>&1); then
+          echo "FAIL: start accepted a prohibited environment setting."
+          exit 1
+        else
+          [[ $? -eq 1 && $output == "FAIL: hosted Supabase credentials or an unexpected image registry override are not allowed." ]]
+        fi
+      done
     fi
     if [[ ${1:-} == --stage-2a-report ]]; then printf 'PASS: Stage 2A lifecycle %s.\n' "$cli_result"; fi
   )

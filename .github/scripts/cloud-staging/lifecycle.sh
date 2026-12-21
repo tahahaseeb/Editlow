@@ -27,8 +27,15 @@ case ${1:-} in
       exit 1
     fi
     command -v psql >/dev/null
-    # This workflow has no hosted Supabase authorization or image registry override.
-    [[ -z ${SUPABASE_ACCESS_TOKEN:-}${INTERNAL_IMAGE_REGISTRY:-}${SUPABASE_INTERNAL_IMAGE_REGISTRY:-} ]]
+    # setup-cli defaults to GHCR for this CLI version. Keep the CLI on its ECR default
+    # so it resolves the verified backend aliases prepared by kong-runtime.mjs.
+    if [[ ${SUPABASE_INTERNAL_IMAGE_REGISTRY:-} == ghcr.io ]]; then
+      unset SUPABASE_INTERNAL_IMAGE_REGISTRY
+    fi
+    if [[ -n ${SUPABASE_ACCESS_TOKEN:-}${INTERNAL_IMAGE_REGISTRY:-}${SUPABASE_INTERNAL_IMAGE_REGISTRY:-} ]]; then
+      echo 'FAIL: hosted Supabase credentials or an unexpected image registry override are not allowed.' >&2
+      exit 1
+    fi
     if ! supabase_version=$(supabase --version); then
       echo 'FAIL: could not read the Supabase CLI version.' >&2
       exit 1
