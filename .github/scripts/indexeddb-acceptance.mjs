@@ -215,7 +215,7 @@ async function forms(open) {
     await page.waitForFunction(s => !document.querySelector(s).inert, selector);
   }
   const title = 'input[name=title]';
-  const edit = (page, index = 0) => page.locator('[aria-label^="Edit Video:"]').nth(index).click();
+  const videoLink = (page, name) => page.getByRole('link', { name, exact: true });
   await a.fill('#client-name', 'Demo Studio A');
   await a.evaluate(() => {
     const form = document.querySelector('form');
@@ -243,14 +243,16 @@ async function forms(open) {
   assert.ok(await b.locator('#client-name').evaluate(input => input === document.activeElement));
   const [dash, dead] = await Promise.all([open(''), open('deadlines.html')]);
   await Promise.all([a, b].map(page => page.click('text=Demo Studio B')));
+  await a.getByRole('link', { name: 'New video', exact: true }).click();
   await a.fill(title, 'Sample Cut 1');
   await submit(a, '#video-form');
-  await b.waitForSelector('text=Sample Cut 1');
+  await videoLink(b, 'Sample Cut 1').waitFor();
+  await b.getByRole('link', { name: 'New video', exact: true }).click();
   await b.fill(title, 'Sample Cut 2');
   await submit(b, '#video-form');
-  await a.waitForSelector('text=Sample Cut 2');
-  for (const page of [a, b]) await edit(page);
-  await b.click('summary');
+  await videoLink(a, 'Sample Cut 2').waitFor();
+  const secondUrl = await videoLink(a, 'Sample Cut 2').evaluate(link => link.href);
+  for (const page of [a, b]) await videoLink(page, 'Sample Cut 1').click();
   await b.locator('textarea').first().fill('Trim intro');
   await b.fill(title, 'Sample Cut 3');
   await a.selectOption('select', 'Editing');
@@ -258,6 +260,9 @@ async function forms(open) {
   await submit(a, '#video-form');
   await dead.waitForSelector('text=Overdue');
   await dash.waitForFunction(() => document.querySelectorAll('dd')[1]?.textContent === '1');
+  await b.evaluate(() => window.dispatchEvent(new Event('focus')));
+  assert.equal(await b.inputValue(title), 'Sample Cut 3');
+  assert.equal(await b.inputValue('textarea'), 'Trim intro');
   await submit(b, '#video-form');
   assert.match(await b.innerText('#video-error'), /another tab/);
   assert.equal(await b.inputValue(title), 'Sample Cut 3');
@@ -267,15 +272,14 @@ async function forms(open) {
   await b.getByRole('button', { name: 'Load latest' }).press('Enter');
   await b.waitForFunction(() => document.querySelector('select').value === 'Editing');
   assert.ok(await b.locator(title).evaluate(input => input === document.activeElement));
-  await a.click('summary');
+  assert.equal(await b.inputValue('textarea'), 'Trim intro');
   await a.locator('textarea').first().fill('Fade out');
-  await Promise.all([a, b].map(page => submit(page, 'details form')));
+  await Promise.all([a, b].map(page => submit(page, '#notes form')));
   await b.selectOption('select', 'Done');
   await submit(b, '#video-form');
   await dead.waitForSelector('text=Overdue', { state: 'hidden' });
-  await a.waitForSelector('small:has-text("Done")');
-  await edit(a);
-  await edit(b, 1);
+  await a.waitForFunction(() => document.querySelector('#video-form select').value === 'Done');
+  await b.goto(secondUrl);
   await a.fill(title, 'Sample Cut 3');
   await b.fill(title, 'Sample Cut 4');
   await Promise.all([a, b].map(page => submit(page, '#video-form')));

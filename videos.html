@@ -11,50 +11,58 @@
 <body data-page="videos">
   <a class="skip-link" href="#main">Skip to content</a>
   <main class="wrapper" id="main" tabindex="-1">
-    <a class="back" href="clients.html" hidden><i data-icon="left"></i>All clients</a>
-    <div class="page-heading">
-      <h1>Videos</h1>
-      <button class="primary" data-choose-client hidden><i data-icon="plus"></i>Add video</button>
+    <a class="back" href="clients.html" hidden><i data-icon="left"></i><span>All clients</span></a>
+    <div class="page-heading video-heading">
+      <h1 tabindex="-1">Videos</h1>
+      <a class="button primary" data-new-video hidden>New video</a>
+      <button class="primary" type="button" data-choose-client hidden>New video</button>
     </div>
-    <p class="subtitle" hidden>Open a video to edit its status, deadline or revision notes.</p>
+    <p class="subtitle" data-video-client hidden></p>
     <p data-storage-status role="status">Open Editlow over local HTTP to load saved work.</p>
     <p data-storage-error role="alert"></p>
-    <form id="video-form" hidden>
-      <div class="client-controls">
-        <label>Video title
-          <input name="title" placeholder="Enter video title" required aria-describedby="video-error">
-        </label>
-        <label hidden>Status
-          <select name="status" required disabled></select>
-        </label>
-        <label>Deadline (optional)
-          <input name="deadline" type="date" max="9999-12-31">
-        </label>
-        <button type="submit">Add video</button>
-        <button type="button" hidden>Cancel</button>
+    <section class="video-editor" aria-labelledby="video-editor-title" hidden>
+      <h2 id="video-editor-title">Video details</h2>
+      <form id="video-form">
+        <div class="video-fields">
+          <label>Video title<input name="title" required aria-describedby="video-error"></label>
+          <label hidden>Status<select name="status" required disabled></select></label>
+          <label>Deadline (optional)<input id="deadline" name="deadline" type="date" max="9999-12-31"></label>
+        </div>
+        <div class="actions">
+          <button type="submit">Add video</button>
+          <button type="button" data-cancel-video hidden>Cancel</button>
+        </div>
+        <p id="video-error" role="alert"></p>
+        <p data-video-saved role="status"></p>
+      </form>
+    </section>
+    <section id="notes" class="panel video-notes" aria-labelledby="video-notes-title" hidden>
+      <h2 id="video-notes-title" tabindex="-1">Revision notes</h2>
+      <form novalidate>
+        <label>New revision note<textarea rows="3" required></textarea></label>
+        <button type="submit">Add note</button>
+        <p role="alert"></p>
+      </form>
+      <p data-no-notes>No revision notes yet.</p>
+      <ol aria-label="Revision history" aria-live="polite"></ol>
+    </section>
+    <section class="video-list" aria-label="Video list" hidden>
+      <div class="video-filters">
+        <label>Search videos<input name="video-search" type="search"></label>
+        <label>Client<select name="video-client"></select></label>
+        <label>Status<select name="video-status"><option value="">All statuses</option></select></label>
+        <label>Sort<select name="video-sort"><option value="deadline">Deadline</option><option value="title">Title A–Z</option></select></label>
       </div>
-      <p id="video-error" role="alert"></p>
-    </form>
-    <ul class="records videos" data-ready hidden aria-label="Videos"></ul>
-    <div class="panel empty" data-empty="videos" hidden>
-      <i data-icon="video"></i>
-      <h2>No videos yet</h2>
-      <p>Add a video to track its progress, deadlines and feedback.</p>
-    </div>
-    <template id="revision-panel">
-      <details class="revisions">
-        <summary>Revision notes</summary>
-        <form novalidate>
-          <label><span>New revision note</span>
-            <textarea rows="2" required></textarea>
-          </label>
-          <button type="submit">Add note</button>
-          <p role="alert"></p>
-        </form>
-        <p data-no-notes>No revision notes yet.</p>
-        <ol aria-label="Revision history" aria-live="polite"></ol>
-      </details>
-    </template>
+      <p class="video-result-count" role="status"></p>
+      <ul class="records video-rows" data-ready hidden aria-label="Videos"></ul>
+      <div class="panel empty" data-empty="videos" hidden>
+        <h2></h2>
+        <p></p>
+        <a href="clients.html#client-name" data-empty-client hidden>Add a client</a>
+        <button type="button" data-empty-new hidden>New video</button>
+        <button type="button" data-clear-videos hidden>Clear filters</button>
+      </div>
+    </section>
   </main>
 </body>
 </html>

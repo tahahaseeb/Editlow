@@ -1,5 +1,5 @@
 import { icon, setupWorkspace, videoUrl } from './workspace.mjs';
-import { calendarDate, deadlineList, addRevisionNote, newestNotes, createClient, renameIfCurrent, createVideo, editIfCurrent, EditConflict, videoStatuses, videosForClient } from './model.mjs';
+import { calendarDate, deadlineList, addRevisionNote, newestNotes, createClient, renameIfCurrent, createVideo, editIfCurrent, EditConflict, videoStatuses, videoWorkspaceRows } from './model.mjs';
 import { setupDashboard, showRequest } from './dashboard.mjs';
 import { openDatabase } from './indexeddb.mjs';
 import { createStorage, STORAGE_KEY, LegacyConflict } from './storage.mjs';
@@ -18,8 +18,8 @@ recoveryLink.textContent = 'Review saved copies';
 let paused = true;
 
 class InvalidClientLink extends Error {
-  constructor() {
-    super('Select a client from All clients to view or add videos.');
+  constructor(message = 'Select a client from All clients to view or add videos.') {
+    super(message);
   }
 }
 
@@ -96,16 +96,7 @@ try {
     render = setupClients(clientForm, browserStorage, data);
     if (location.hash === '#client-name') clientForm.querySelector('input').focus();
   } else if (videoForm) {
-    if (scopedVideos) {
-      render = setupVideos(videoForm, browserStorage, data, videoParams);
-      if (location.hash === '#video-form') videoForm.elements.title.focus();
-    } else {
-      document.querySelector('[data-choose-client]').hidden = false;
-      document.querySelector('.subtitle').hidden = false;
-      readyState.classList.add('all-videos');
-      render = renderAllVideos;
-      render(data);
-    }
+    render = setupVideos(videoForm, browserStorage, data, videoParams);
   } else {
     if (readyState.matches('.deadline-list')) {
       render = renderDeadlines;
@@ -144,7 +135,7 @@ try {
 } catch (error) {
   if (error instanceof InvalidClientLink) {
     storageStatus.textContent = error.message;
-    document.querySelector('[data-local]').textContent = 'Invalid client link';
+    document.querySelector('[data-local]').textContent = 'Invalid link';
   } else setPause(error);
 }
 
@@ -228,31 +219,6 @@ function renderDeadlines(data) {
   restoreFocus();
 }
 
-function renderAllVideos(data) {
-  const names = new Map(data.clients.map(client => [client.id, client.name]));
-  const restoreFocus = clearRows();
-  for (const video of data.videos) {
-    const item = document.createElement('li');
-    item.dataset.recordId = video.id;
-    const name = document.createElement('a');
-    name.href = videoUrl(video.clientId, video.id);
-    name.textContent = video.title;
-    const client = document.createElement('span');
-    client.textContent = names.get(video.clientId);
-    const details = document.createElement('small');
-    setDetails(details, video);
-    item.append(icon('video'), name, client, details);
-    readyState.append(item);
-  }
-  showListState(data.videos);
-  restoreFocus();
-}
-
-function setDetails(details, video) {
-  details.dataset.status = video.status;
-  details.textContent = video.status + ' · ' + (video.deadline || 'No deadline');
-}
-
 function showListState(records) {
   emptyState.hidden = records.length > 0;
   readyState.hidden = !records.length;
@@ -305,6 +271,8 @@ function setupClients(form, storage, data) {
   const submit = form.querySelector('[type="submit"]');
   const cancel = form.querySelector('[type="button"]');
   const error = form.querySelector('[role="alert"]');
+  const nextVideo = document.querySelector('.client-next');
+  const nextLink = nextVideo.querySelector('a');
   let editing = null;
 
   function edit(client) {
@@ -318,6 +286,8 @@ function setupClients(form, storage, data) {
   }
 
   function render({ clients: records, videos }) {
+    nextVideo.hidden = records.length !== 1 || videos.length > 0;
+    if (!nextVideo.hidden) nextLink.href = videoUrl(records[0].id) + '#video-form';
     const counts = new Map();
     for (const { clientId } of videos) counts.set(clientId, (counts.get(clientId) || 0) + 1);
     showListState(records);
@@ -362,140 +332,297 @@ function setupClients(form, storage, data) {
 
 function setupVideos(form, storage, data, params) {
   const clientId = params.get('clientId');
-  const client = data.clients.find(record => record.id === clientId);
-  if (!client) throw new InvalidClientLink();
+  if (clientId && !data.clients.some(client => client.id === clientId)) throw new InvalidClientLink();
 
+  const heading = document.querySelector('h1');
+  const editor = document.querySelector('.video-editor');
+  const back = document.querySelector('.back');
   const { title, status, deadline } = form.elements;
-  const submit = form.querySelector('[type="submit"]');
-  const cancel = form.querySelector('[type="button"]');
-  let editing = null;
-  for (const value of videoStatuses) status.add(new Option(value, value));
+  const saved = form.querySelector('[data-video-saved]');
   const error = form.querySelector('[role="alert"]');
+  const cancel = form.querySelector('[data-cancel-video]');
+  const notesPanel = document.querySelector('#notes');
+  const noteInput = notesPanel.querySelector('textarea');
+  const editableFields = ['title', 'status', 'deadline'];
+  let original = null;
 
-  function setEditor(video) {
-    editing = video;
+  function fields() {
+    return { title: title.value, status: status.value, deadline: deadline.value || null };
+  }
+
+  function metadataDirty() {
+    const current = fields();
+    return !editor.hidden && (original
+      ? editableFields.some(key => current[key] !== original[key])
+      : current.title !== '' || current.deadline !== null);
+  }
+
+  function warnOnLeave(event) {
+    if (!metadataDirty() && !noteInput.value && !form.inert && !noteInput.form.inert) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
+  function updateWarning() {
+    if (metadataDirty() || noteInput.value) window.addEventListener('beforeunload', warnOnLeave);
+    else window.removeEventListener('beforeunload', warnOnLeave);
+  }
+  for (const control of [form, noteInput]) {
+    control.addEventListener('input', updateWarning);
+    control.addEventListener('change', updateWarning);
+  }
+
+  function setFields(video) {
+    original = video;
     title.value = video?.title ?? '';
+    status.value = video?.status ?? '';
     deadline.value = video?.deadline ?? '';
-    status.value = video?.status ?? 'Pending';
-    status.disabled = !video;
-    status.closest('label').hidden = !video;
-    submit.textContent = video ? 'Save changes' : 'Add video';
-    cancel.hidden = !video;
     error.textContent = '';
-    title.focus();
+    updateWarning();
   }
 
-  cancel.addEventListener('click', () => setEditor(null));
-
-  // Keep each video’s form mounted so edits cannot discard unsaved feedback.
-  const rows = new Map();
-  function render(current) {
-    const owner = current.clients.find(record => record.id === clientId);
-    if (!owner) throw new Error('Client no longer exists.');
-    document.querySelector('h1').textContent = owner.name + ' videos';
-    const videos = videosForClient(current, clientId);
-    showListState(videos);
-    const activeIds = new Set(videos.map(video => video.id));
-    for (const [id, row] of rows) {
-      if (!activeIds.has(id)) {
-        if (row.element.querySelector('textarea').value) {
-          throw new Error('Video no longer available. Copy your unsaved note before leaving.');
-        }
-        row.element.remove();
-        rows.delete(id);
-      }
-    }
-    for (const [index, video] of videos.entries()) {
-      if (!rows.has(video.id)) {
-        const element = document.createElement('li');
-        const name = document.createElement('span');
-        const details = document.createElement('small');
-        const edit = document.createElement('button');
-        edit.textContent = 'Edit Video';
-        const notes = revisionPanel(video, storage);
-        element.append(icon('video'), name, details, edit, notes.panel);
-        readyState.append(element);
-        rows.set(video.id, { element, name, details, edit, notes });
-      }
-      const { name, details, edit, notes } = rows.get(video.id);
-      name.textContent = video.title;
-      setDetails(details, video);
-      edit.setAttribute('aria-label', 'Edit Video: ' + video.title);
-      edit.onclick = () => { if (!form.inert) setEditor(video); };
-      notes.update(video, index + 1);
-    }
-  }
-
-  protectForm(form, async () => {
-    const original = editing;
-    const fields = { title: title.value, status: status.value, deadline: deadline.value || null };
-    await storage.update(current => original
-      ? editIfCurrent(current, original, fields)
-      : createVideo(current, clientId, fields.title, fields.deadline));
-    setEditor(null);
-  }, async id => {
-    const latest = videosForClient((await storage.snapshot()).data, clientId).find(video => video.id === id);
-    if (!latest) throw new Error('Video no longer available for this client.');
-    setEditor(latest);
-  });
-
-  render(data);
-  form.hidden = false;
+  const videoId = params.get('videoId');
   if (params.has('videoId')) {
-    const target = videosForClient(data, clientId).find(video => video.id === params.get('videoId'));
-    if (!target) {
-      error.textContent = 'Video not found for this client.';
-    } else if (location.hash === '#notes') {
-      const panel = rows.get(target.id).notes.panel;
-      panel.open = true;
-      panel.querySelector('summary').focus();
-    } else {
-      setEditor(target);
-      if (location.hash === '#deadline') deadline.focus();
+    back.href = videoUrl(clientId);
+    back.querySelector('span').textContent = 'Back to videos';
+    const target = data.videos.find(video => video.id === videoId && video.clientId === clientId);
+    if (!target) throw new InvalidClientLink('Video not found for this client. Return to videos to select another one.');
+
+    const referrer = document.referrer && new URL(document.referrer);
+    if (referrer && referrer.origin === location.origin && referrer.pathname === location.pathname &&
+        !referrer.searchParams.has('videoId') && history.length > 1) {
+      back.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        history.back();
+      });
     }
+
+    for (const value of videoStatuses) status.add(new Option(value, value));
+    status.disabled = false;
+    status.closest('label').hidden = false;
+    form.querySelector('[type="submit"]').textContent = 'Save changes';
+    editor.hidden = false;
+    const updateNotes = setupVideoNotes(notesPanel, target, storage, updateWarning);
+    const clientLabel = document.querySelector('[data-video-client]');
+    clientLabel.hidden = false;
+    setFields(target);
+    protectForm(form, async () => {
+      saved.textContent = '';
+      const committed = await storage.update(current => editIfCurrent(current, original, fields()));
+      setFields(committed.videos.find(video => video.id === videoId));
+      saved.textContent = 'Video details saved.';
+    }, async id => {
+      const latest = (await storage.snapshot()).data.videos.find(video => video.id === id && video.clientId === clientId);
+      if (!latest) throw new Error('Video no longer available for this client.');
+      saved.textContent = '';
+      setFields(latest);
+    });
+
+    function render(current) {
+      const video = current.videos.find(record => record.id === videoId && record.clientId === clientId);
+      if (!video) throw new Error('Video no longer available. Copy any unsaved input before leaving.');
+      if (heading.textContent !== video.title) heading.textContent = video.title;
+      const ownerName = 'Client: ' + current.clients.find(client => client.id === clientId).name;
+      if (clientLabel.textContent !== ownerName) clientLabel.textContent = ownerName;
+      if (!form.inert && !metadataDirty() && editableFields.some(key => video[key] !== original[key])) setFields(video);
+      updateNotes(video);
+    }
+
+    render(data);
+    const noteHeading = notesPanel.querySelector('h2');
+    function focusDestination() {
+      const destination = location.hash === '#notes' ? noteHeading :
+        location.hash === '#deadline' ? deadline : location.hash === '#video-form' ? title : heading;
+      destination.focus();
+    }
+    window.addEventListener('hashchange', focusDestination);
+    focusDestination();
+    return render;
   }
+
+  function openCreate(moveFocus = true) {
+    if (!clientId || location.hash !== '#video-form') return;
+    editor.hidden = false;
+    if (moveFocus) title.focus();
+  }
+
+  if (clientId) {
+    editor.querySelector('h2').textContent = 'New video';
+    cancel.hidden = false;
+    protectForm(form, async () => {
+      saved.textContent = '';
+      await storage.update(current => createVideo(current, clientId, title.value, deadline.value || null));
+      setFields(null);
+      saved.textContent = 'Video added.';
+    });
+    cancel.onclick = () => {
+      if (metadataDirty() && !window.confirm('Discard your unsaved video?')) return;
+      setFields(null);
+      saved.textContent = '';
+      editor.hidden = true;
+      if (location.hash === '#video-form') history.replaceState(history.state, '', videoUrl(clientId));
+      document.querySelector('[data-new-video]').focus();
+    };
+    window.addEventListener('hashchange', () => openCreate());
+  }
+
+  openCreate(!history.state?.editlowVideos?.videoId);
+  return setupVideoList(data, clientId);
+}
+
+function setupVideoList(initial, scope) {
+  const list = document.querySelector('.video-list');
+  const heading = document.querySelector('h1');
+  const search = list.querySelector('[name="video-search"]');
+  const client = list.querySelector('[name="video-client"]');
+  const status = list.querySelector('[name="video-status"]');
+  const sort = list.querySelector('[name="video-sort"]');
+  const count = list.querySelector('.video-result-count');
+  const create = document.querySelector('[data-new-video]');
+  const choose = document.querySelector('.video-heading [data-choose-client]');
+  const noClients = list.querySelector('[data-empty-client]');
+  const emptyCreate = list.querySelector('[data-empty-new]');
+  const clear = list.querySelector('[data-clear-videos]');
+  const previous = history.state?.editlowVideos;
+  let data = initial;
+  let clientOptions = '';
+  const clientLabels = new Map();
+  let restoreId = previous?.videoId;
+  search.value = previous?.query ?? '';
+  for (const value of videoStatuses) status.add(new Option(value, value));
+  status.value = videoStatuses.includes(previous?.status) ? previous.status : '';
+  sort.value = previous?.sort === 'title' ? 'title' : 'deadline';
+  client.disabled = Boolean(scope);
+
+  function saveListState(videoId) {
+    history.replaceState({ ...history.state, editlowVideos: {
+      query: search.value, clientId: client.value, status: status.value, sort: sort.value, videoId,
+    } }, '');
+  }
+
+  function render(current) {
+    data = current;
+    const owner = data.clients.find(item => item.id === scope);
+    if (scope && !owner) throw new Error('Client no longer exists.');
+    const pageTitle = owner ? owner.name + ' videos' : 'Videos';
+    if (heading.textContent !== pageTitle) heading.textContent = pageTitle;
+    const signature = JSON.stringify(data.clients);
+    if (signature !== clientOptions) {
+      const selected = scope ?? (clientOptions ? client.value : previous?.clientId);
+      const totals = new Map();
+      const seen = new Map();
+      for (const item of data.clients) totals.set(item.name, (totals.get(item.name) ?? 0) + 1);
+      client.replaceChildren(new Option('All clients', ''));
+      clientLabels.clear();
+      for (const item of data.clients) {
+        const ordinal = (seen.get(item.name) ?? 0) + 1;
+        seen.set(item.name, ordinal);
+        const label = totals.get(item.name) > 1 ? item.name + ' (' + ordinal + ')' : item.name;
+        clientLabels.set(item.id, label);
+        client.add(new Option(label, item.id));
+      }
+      client.value = data.clients.some(item => item.id === selected) ? selected : '';
+      clientOptions = signature;
+    }
+
+    const newOwner = client.value || (data.clients.length === 1 ? data.clients[0].id : '');
+    create.hidden = !newOwner;
+    if (newOwner) create.href = videoUrl(newOwner) + '#video-form';
+    choose.hidden = Boolean(newOwner) || !data.clients.length;
+
+    const rows = videoWorkspaceRows(data, {
+      query: search.value, clientId: client.value, status: status.value, sort: sort.value,
+    }, calendarDate(new Date()));
+    const focusedId = readyState.contains(document.activeElement) ?
+      document.activeElement.closest('li')?.dataset.recordId : undefined;
+    const focusId = restoreId ?? focusedId;
+    restoreId = undefined;
+    readyState.replaceChildren();
+    let focusLink;
+    for (const row of rows) {
+      const item = document.createElement('li');
+      item.dataset.recordId = row.id;
+      const name = document.createElement('a');
+      name.href = videoUrl(row.clientId, row.id);
+      name.textContent = row.title;
+      const ownerName = document.createElement('span');
+      ownerName.className = 'video-row-client';
+      ownerName.id = 'video-client-' + readyState.children.length;
+      ownerName.textContent = clientLabels.get(row.clientId) ?? row.clientName;
+      name.setAttribute('aria-describedby', ownerName.id);
+      const state = document.createElement('small');
+      state.dataset.status = row.status;
+      state.textContent = row.status;
+      const date = document.createElement(row.deadline ? 'time' : 'span');
+      date.className = 'video-row-date';
+      if (row.deadline) date.dateTime = row.deadline;
+      date.textContent = row.deadline ?? 'No deadline';
+      if (row.urgency) {
+        date.dataset.urgency = row.urgency;
+        date.textContent = row.urgency + ' · ' + date.textContent;
+      }
+      const noteCount = document.createElement('small');
+      noteCount.className = 'video-row-note-count';
+      noteCount.textContent = row.noteCount ? row.noteCount + (row.noteCount === 1 ? ' note' : ' notes') : '';
+      item.append(name, ownerName, state, date, noteCount);
+      readyState.append(item);
+      if (row.id === focusId) focusLink = name;
+    }
+
+    showListState(rows);
+    const result = rows.length + (rows.length === 1 ? ' video' : ' videos');
+    if (count.textContent !== result) count.textContent = result;
+    const hasVideos = data.videos.some(video => !scope || video.clientId === scope);
+    noClients.hidden = data.clients.length > 0;
+    emptyCreate.hidden = !data.clients.length || hasVideos;
+    clear.hidden = !hasVideos;
+    emptyState.querySelector('h2').textContent = !data.clients.length ? 'Add a client first' :
+      hasVideos ? 'No videos match' : 'No videos yet';
+    emptyState.querySelector('p').textContent = !data.clients.length ? 'Every video belongs to a client.' :
+      hasVideos ? 'Try a different search or clear the filters.' : 'Add a video to track its progress, deadline and feedback.';
+    if (focusId) (focusLink ?? search).focus();
+  }
+
+  function applyFilters() {
+    saveListState();
+    render(data);
+  }
+  search.addEventListener('input', applyFilters);
+  for (const control of [client, status, sort]) control.addEventListener('change', applyFilters);
+  clear.onclick = () => {
+    search.value = '';
+    if (!scope) client.value = '';
+    status.value = '';
+    applyFilters();
+    search.focus();
+  };
+  emptyCreate.onclick = () => (create.hidden ? choose : create).click();
+  readyState.addEventListener('click', event => {
+    const item = event.target.closest('a')?.closest('li');
+    if (item && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      saveListState(item.dataset.recordId);
+    }
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    restoreId = history.state?.editlowVideos?.videoId;
+    if (restoreId) render(data);
+  });
+  list.hidden = false;
+  render(initial);
   return render;
 }
 
-function revisionPanel(video, storage) {
-  const template = document.querySelector('#revision-panel');
-  const panel = template.content.firstElementChild.cloneNode(true);
+function setupVideoNotes(panel, video, storage, updateWarning) {
   const form = panel.querySelector('form');
   const input = form.querySelector('textarea');
-  const inputLabel = form.querySelector('label span').textContent;
   const submit = form.querySelector('[type="submit"]');
-  const submitLabel = submit.textContent;
   const history = panel.querySelector('ol');
   const empty = panel.querySelector('[data-no-notes]');
   let displayedNotes;
+  panel.hidden = false;
 
-  function update(current, position) {
-    panel.querySelector('summary').setAttribute('aria-label', 'Revision notes: ' + current.title);
-    const context = `${current.title} (video ${position})`;
-    input.setAttribute('aria-label', `${inputLabel} for ${context}`);
-    submit.setAttribute('aria-label', `${submitLabel} for ${context}`);
-    renderNotes(current.revisionNotes);
-  }
-
-  function renderNotes(notes) {
-    const snapshot = JSON.stringify(notes);
-    if (snapshot === displayedNotes) return;
-    displayedNotes = snapshot;
-    empty.hidden = notes.length > 0;
-    history.replaceChildren();
-    for (const note of newestNotes(notes)) {
-      const item = document.createElement('li');
-      const time = document.createElement('time');
-      time.dateTime = note.createdAt;
-      time.textContent = new Date(note.createdAt).toLocaleString();
-      const feedback = document.createElement('p');
-      feedback.textContent = note.text;
-      item.append(time, feedback);
-      history.append(item);
-    }
-  }
-
-  panel.open = video.revisionNotes.length > 0;
   protectForm(form, async () => {
     const text = input.value;
     await storage.update(current => {
@@ -505,6 +632,26 @@ function revisionPanel(video, storage) {
       return addRevisionNote(current, video.id, text, new Date());
     });
     form.reset();
+    updateWarning();
   });
-  return { panel, update };
+
+  return current => {
+    input.setAttribute('aria-label', 'New revision note for ' + current.title);
+    submit.setAttribute('aria-label', 'Add note for ' + current.title);
+    const snapshot = JSON.stringify(current.revisionNotes);
+    if (snapshot === displayedNotes) return;
+    displayedNotes = snapshot;
+    empty.hidden = current.revisionNotes.length > 0;
+    history.replaceChildren();
+    for (const note of newestNotes(current.revisionNotes)) {
+      const item = document.createElement('li');
+      const time = document.createElement('time');
+      time.dateTime = note.createdAt;
+      time.textContent = new Date(note.createdAt).toLocaleString();
+      const feedback = document.createElement('p');
+      feedback.textContent = note.text;
+      item.append(time, feedback);
+      history.append(item);
+    }
+  };
 }

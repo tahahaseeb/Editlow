@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Editlow tracks client videos, revision feedback and delivery deadlines in your browser.">
   <title>Dashboard | Editlow</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -11,116 +12,85 @@
 <body data-page="dashboard">
   <a class="skip-link" href="#main">Skip to content</a>
   <main class="wrapper" id="main" tabindex="-1">
-    <h1 class="sr-only">Dashboard</h1>
-    <header class="welcome">
-      <span aria-hidden="true">👋</span>
-      <div><h2 id="welcome-title">Welcome back!</h2><p>Let's make something amazing today.</p></div>
-      <a class="today" href="deadlines.html" title="View deadlines"><i data-icon="calendarCheck"></i><time></time><i data-icon="right"></i></a>
+    <header class="dashboard-intro">
+      <h1>Dashboard</h1>
+      <p>Track client videos, revision feedback and delivery deadlines.</p>
+      <small>Work is saved in this browser on this site. It doesn’t sync across devices.</small>
     </header>
     <p data-storage-status role="status">Open Editlow over local HTTP to load saved work.</p>
     <p data-storage-error role="alert"></p>
-    <div class="board" hidden>
-      <section class="stats" aria-label="Workspace overview">
-        <a class="panel" href="#counts"><i data-icon="play"></i><strong data-total></strong>Total Videos</a>
-        <a class="panel" href="clients.html"><i data-icon="people"></i><strong data-clients></strong>Clients</a>
-        <a class="panel" href="deadlines.html"><i data-icon="clock"></i><strong data-deadlines></strong>Deadlines</a>
-        <a class="panel" href="#backup"><i data-icon="shield"></i><strong data-last>Unknown</strong>Last Backup</a>
-      </section>
 
-      <section class="panel shortcuts" aria-labelledby="quick-title">
-        <h2 id="quick-title"><i data-icon="bolt"></i>Quick Actions</h2>
-        <a href="clients.html#client-name"><i data-icon="people"></i>Add Client<i data-icon="right"></i></a>
-        <button type="button" data-choose-client><i data-icon="play"></i>New Video<i data-icon="right"></i></button>
-        <button type="button" data-deadline><i data-icon="calendarCheck"></i>Set Deadline<i data-icon="right"></i></button>
-        <a href="recovery.html" target="_blank" rel="noopener"><i data-icon="sync"></i>Review Copies<i data-icon="right"></i></a>
-      </section>
+    <section class="panel first-run" aria-labelledby="start-title" hidden>
+      <h2 id="start-title">Add your first client</h2>
+      <p data-start-copy>Every video belongs to a client, which keeps their videos and feedback together.</p>
+      <div class="dashboard-actions">
+        <a class="button primary" data-first-client href="clients.html#client-name">Add your first client</a>
+        <a class="button primary" data-first-video hidden>Add your first video</a>
+        <button class="primary" type="button" data-first-choose data-choose-client hidden>Choose a client for your first video</button>
+      </div>
+    </section>
 
-      <section class="panel productivity" aria-labelledby="productivity-title">
-        <div class="panel-heading">
-          <h2 id="productivity-title"><i data-icon="bolt"></i>Your Productivity</h2>
-          <div class="periods" role="group" aria-label="Activity range">
-            <button aria-pressed="false" value="7">7D</button>
-            <button aria-pressed="true" value="30">30D</button>
-            <button aria-pressed="false" value="90">90D</button>
+    <div class="dashboard-content" hidden>
+      <div class="panel-heading dashboard-work-heading">
+        <h2>Needs attention</h2>
+        <div class="dashboard-actions">
+          <a href="deadlines.html">View all deadlines</a>
+          <button class="primary" popovertarget="create-menu" id="new-button"><i data-icon="plus"></i>New<i data-icon="down"></i></button>
+          <div id="create-menu" popover>
+            <a href="clients.html#client-name"><i data-icon="users"></i>Add client</a>
+            <button type="button" data-choose-client><i data-icon="video"></i>Add video</button>
           </div>
         </div>
-        <p id="measure">Share of days with revision notes</p>
-        <div class="plot">
-          <div class="ticks" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
-          <svg viewBox="0 0 532 104" preserveAspectRatio="none" role="img" aria-labelledby="series-description">
-            <title id="series-description"></title>
-            <defs>
-              <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-                <stop stop-color="#8d28ff" stop-opacity=".65"/><stop offset="1" stop-color="#4600ef" stop-opacity=".05"/>
-              </linearGradient>
-            </defs>
-            <path id="shade" fill="url(#area)" stroke="none"/>
-            <path id="series"/>
-          </svg>
-          <div id="points"></div>
-          <output aria-labelledby="measure"></output>
-          <p id="no-activity">No revision notes in this period</p>
-        </div>
-      </section>
-
-      <section class="panel upcoming" aria-labelledby="due-title">
-        <div class="panel-heading">
-          <h2 id="due-title"><i data-icon="calendarCheck"></i>Upcoming Deadlines</h2>
-          <a href="deadlines.html">View all<i data-icon="arrow"></i></a>
-        </div>
-        <ul class="feed" id="due"></ul>
-        <div class="empty">
-          <div class="calendar-art" aria-hidden="true"><span></span><i data-icon="clock"></i></div>
-          <h3>No upcoming deadlines</h3>
-          <p>You're all caught up!</p>
-          <button class="primary" data-deadline><i data-icon="plus"></i>Add Deadline</button>
-        </div>
-      </section>
-
-      <section class="panel timeline" aria-labelledby="activity-title">
-        <div class="panel-heading">
-          <h2 id="activity-title"><i data-icon="activity"></i>Recent Activity</h2>
-          <button id="see-all" hidden>See all<i data-icon="arrow"></i></button>
-        </div>
-        <ul class="feed" id="activity"></ul>
-        <div class="empty">
-          <i data-icon="message"></i><h3>No activity yet</h3>
-          <p>Revision notes will appear here.</p>
-        </div>
-      </section>
-
-      <section class="panel backup" id="backup" aria-labelledby="recovery-title">
-        <h2 id="recovery-title"><i data-icon="shield"></i>Recovery</h2>
-        <p>Keep a copy of your workspace.</p>
-        <div class="disk-art" aria-hidden="true"><span></span><span></span><span></span><i data-icon="revision"></i></div>
-        <h3 data-export>Checking backup…</h3>
-        <p id="last-request">Last backup unknown</p>
-        <button type="button" id="export-backup" class="primary" title="Export backup — keep this unencrypted JSON file private" aria-describedby="privacy" hidden><i data-icon="download"></i>Export backup</button>
-        <p id="privacy" class="sr-only">Downloads all clients, videos and notes. Keep the unencrypted JSON file private.</p>
-        <a href="recovery.html" target="_blank" rel="noopener">View saved copies<i data-icon="arrow"></i></a>
-        <p data-backup-status role="status"></p>
-        <p data-backup-error role="alert"></p>
-      </section>
-
-      <section class="panel preview" aria-labelledby="preview-title">
-        <div class="panel-heading">
-          <h2 id="preview-title"><i data-icon="phone"></i>Mobile Preview</h2>
-          <select aria-label="Mobile preview width"><option value="360">360px</option><option selected value="390">390px</option><option value="430">430px</option></select>
-        </div>
-        <p id="preview-description">Live preview — changes here affect your saved workspace.</p>
-        <div class="phone"></div>
-      </section>
-    </div>
-    <dl class="dashboard-counts" id="counts" data-ready hidden aria-label="Video counts"></dl>
-    <div class="data-strip">
-      <span><i data-icon="database"></i><span data-database>Checking storage…</span></span>
-      <a href="recovery.html" target="_blank" rel="noopener"><i data-icon="shield"></i><span data-recovery>Checking recovery…</span></a>
-      <button class="primary" popovertarget="create-menu" id="new-button"><i data-icon="plus"></i>New<i data-icon="down"></i></button>
-      <div id="create-menu" popover>
-        <a href="clients.html#client-name"><i data-icon="users"></i>Add client</a>
-        <button type="button" data-choose-client><i data-icon="video"></i>Add video</button>
       </div>
+      <div class="dashboard-queues">
+        <section class="panel dashboard-panel" aria-labelledby="overdue-title">
+          <h3 id="overdue-title">Overdue</h3>
+          <ul class="feed attention-feed" id="overdue" aria-labelledby="overdue-title"></ul>
+          <p class="queue-empty">No overdue videos.</p>
+        </section>
+        <section class="panel dashboard-panel" aria-labelledby="due-title">
+          <h3 id="due-title">Today &amp; upcoming</h3>
+          <ul class="feed attention-feed" id="due" aria-labelledby="due-title"></ul>
+          <p class="queue-empty">No upcoming deadlines.</p>
+          <button type="button" data-deadline>Set a deadline</button>
+        </section>
+        <section class="panel dashboard-panel" aria-labelledby="revision-title">
+          <h3 id="revision-title">Needs revision</h3>
+          <ul class="feed attention-feed" id="revision-queue" aria-labelledby="revision-title"></ul>
+          <p class="queue-empty">No videos marked Revision.</p>
+        </section>
+      </div>
+      <section class="panel dashboard-panel" aria-labelledby="summary-title">
+        <h2 id="summary-title">Workspace summary</h2>
+        <dl class="status-summary" id="counts" data-ready hidden aria-label="Video counts"></dl>
+      </section>
+      <section class="panel dashboard-panel" aria-labelledby="activity-title">
+        <div class="panel-heading">
+          <h2 id="activity-title">Recent revision notes</h2>
+          <button type="button" id="see-all" hidden>See all</button>
+        </div>
+        <ul class="feed" id="activity" aria-labelledby="activity-title"></ul>
+        <p class="queue-empty">No revision notes yet.</p>
+      </section>
     </div>
+
+    <section class="panel dashboard-panel dashboard-backup" id="backup" aria-labelledby="recovery-title">
+      <div class="panel-heading">
+        <div>
+          <h2 id="recovery-title">Backup &amp; recovery</h2>
+          <p data-export>Checking backup…</p>
+          <p id="last-request">Last backup unknown</p>
+        </div>
+        <button type="button" id="export-backup" aria-describedby="privacy" hidden>Export backup</button>
+      </div>
+      <p id="privacy" class="sr-only">Downloads all clients, videos and notes. Keep the unencrypted JSON file private.</p>
+      <div class="data-strip">
+        <span><i data-icon="database"></i><span data-database>Checking storage…</span></span>
+        <a href="recovery.html" target="_blank" rel="noopener"><i data-icon="shield"></i><span data-recovery>Review saved copies</span></a>
+      </div>
+      <p data-backup-status role="status"></p>
+      <p data-backup-error role="alert"></p>
+    </section>
   </main>
   <dialog id="history" aria-labelledby="history-heading">
     <div class="dialog-heading"><h2 id="history-heading">All revision activity</h2><button class="plain" aria-label="Close"><i data-icon="close"></i></button></div>

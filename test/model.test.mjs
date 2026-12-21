@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { revisionActivity, recentActivity, searchWorkspace, EditConflict, renameIfCurrent, editIfCurrent, deadlineList, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient } from '../src/model.mjs';
+import { revisionActivity, recentActivity, searchWorkspace, EditConflict, renameIfCurrent, editIfCurrent, deadlineList, dashboardAttention, dashboardCounts, addRevisionNote, newestNotes, createClient, renameClient, createVideo, editVideo, videosForClient, videoWorkspaceRows } from '../src/model.mjs';
 import { createStorage } from '../src/storage.mjs';
 
 import { memoryStorage } from '../test-support/database.mjs';
@@ -203,6 +203,7 @@ test('an empty dashboard includes all four statuses and a zero total', () => {
   assert.deepEqual(dashboardCounts(emptyData()), {
     Pending: 0, Editing: 0, Revision: 0, Done: 0, 'Total videos': 0,
   });
+  assert.deepEqual(dashboardAttention(emptyData(), '2027-01-01'), { overdue: [], upcoming: [], revisions: [] });
 });
 
 test('new videos across clients contribute to Pending and total', () => {
@@ -256,6 +257,10 @@ test('deadlines exclude Done and undated videos and show the earliest open deadl
   assert.deepEqual(entries.map(item => item.id), [yesterday.id, tomorrow.id]);
   assert.deepEqual(entries.map(item => item.clientName), ['Demo Studio B', 'Demo Studio A']);
   assert.deepEqual(entries.map(item => item.overdue), [true, false]);
+  const attention = dashboardAttention(data, '2027-01-01');
+  assert.deepEqual(attention.overdue, [entries[0]]);
+  assert.deepEqual(attention.upcoming, [entries[1]]);
+  assert.deepEqual(attention.revisions, [{ ...undated, clientName: 'Demo Studio A' }]);
   assert.deepEqual(data, original);
 });
 
@@ -269,6 +274,25 @@ test('deadlines preserve ties and mark only dates before local today overdue', (
   const entries = deadlineList(data, '2028-02-29');
   assert.deepEqual(entries.map(item => item.id), [d.id, b.id, c.id, a.id]);
   assert.deepEqual(entries.map(item => item.overdue), [true, false, false, false]);
+  const attention = dashboardAttention(data, '2028-02-29');
+  assert.deepEqual(attention.overdue.map(video => video.id), [d.id]);
+  assert.deepEqual(attention.upcoming.map(video => video.id), [b.id, c.id, a.id]);
+
+  const workspace = { clients: [{ id: 'one', name: 'Demo Studio' }, { id: 'two', name: 'Demo Studio' }], videos: [
+    { ...a, clientId: 'one', title: 'Same Cut', status: 'Revision', deadline: '2028-02-29' },
+    { ...b, clientId: 'one', title: 'Same Cut', status: 'Revision', deadline: '2028-02-29' },
+    { ...c, clientId: 'two', title: 'Same Cut', status: 'Revision', deadline: null },
+    { ...d, clientId: 'one', title: 'A completed cut', status: 'Done' },
+  ] };
+  const unchanged = structuredClone(workspace);
+  const all = videoWorkspaceRows(workspace, {}, '2028-02-29');
+  assert.deepEqual(all.map(row => [row.id, row.urgency]), [[d.id, ''], [a.id, 'Today'], [b.id, 'Today'], [c.id, '']]);
+  const filtered = videoWorkspaceRows(workspace,
+    { clientId: 'one', status: 'Revision', query: '  same CUT ', sort: 'title' }, '2028-03-01');
+  assert.deepEqual(filtered.map(row => [row.id, row.urgency, row.clientName, row.noteCount]),
+    [[a.id, 'Overdue', 'Demo Studio', 0], [b.id, 'Overdue', 'Demo Studio', 0]]);
+  assert.deepEqual(videoWorkspaceRows(workspace, { clientId: 'two', status: 'Done' }, '2028-02-29'), []);
+  assert.deepEqual(workspace, unchanged);
 });
 
 test('the same saved deadline becomes overdue when the local calendar advances', () => {

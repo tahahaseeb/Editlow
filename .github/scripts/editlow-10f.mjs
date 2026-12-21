@@ -30,7 +30,7 @@ try {
   const { chromium } = createRequire(import.meta.url)('playwright');
   browser = await chromium.launch({
     headless:true,
-    ...(process.platform==='linux' ? {executablePath:'/usr/bin/chromium'} : {})
+    executablePath: process.env.CHROMIUM_PATH ?? (process.platform==='linux' ? '/usr/bin/chromium' : undefined),
   });
   context = await browser.newContext({serviceWorkers:'block',acceptDownloads:false});
   const p = await context.newPage();
@@ -75,30 +75,33 @@ try {
   async function open(letter) {
     await nav('Clients');
     await p.getByRole('link',{name:studio(letter),exact:true}).click();
-    await loc('#video-form [type=submit]:enabled').waitFor();
+    await p.getByRole('link', {name:'New video', exact:true}).waitFor();
     check(await loc('h1').innerText(),studio(letter)+' videos');
   }
   async function edit(n,status,date) {
-    await card(n).getByRole('button',{name:'Edit Video: '+title(n),exact:true}).click();
+    await card(n).getByRole('link',{name:title(n),exact:true}).click();
     await loc('[name=status]').selectOption({label:status});
     if (date !== undefined) await loc('[name=deadline]').fill(date);
     await loc('#video-form [type=submit]').click();
-    await loc('#video-form').getByText('Add video',{exact:true}).waitFor();
+    await p.getByText('Video details saved.', {exact:true}).waitFor();
+    await p.getByRole('link', {name:'Back to videos', exact:true}).click();
+    await rows.first().waitFor();
   }
   // Page load can finish before the IndexedDB snapshot has rendered.
   async function reloadVideos() {
     await p.reload();
-    await loc('#video-form [type=submit]:enabled').waitFor();
+    await rows.first().waitFor();
   }
   async function details(n) {
-    const item = card(n).locator('small');
+    const item = card(n).locator('[data-status]');
     assert(await item.isVisible(), 'Missing video status for '+title(n));
-    return item.innerText();
+    const date = card(n).locator('.video-row-date');
+    return (await item.innerText())+' · '+((await date.getAttribute('datetime')) ?? await date.innerText());
   }
   const response = await p.goto(site,{timeout:30000});
   console.log(site,response?.status(),browser.version(),new Date().toISOString());
   if (!response?.ok() || p.url()!==site) throw Error('Unexpected live site response or redirect');
-  await loc('dl dd').first().waitFor();
+  await p.getByRole('link', {name:'Add your first client', exact:true}).waitFor();
 
   await criterion('AC-01', async () => {
     await nav('Clients');
@@ -111,18 +114,19 @@ try {
     const groups = [['A',[1,2]],['B',[3,4]]];
     for (const [letter,ids] of groups) {
       await open(letter);
+      await p.getByRole('link', {name:'New video', exact:true}).click();
       for (const n of ids) {
         await loc('[name=title]').fill(title(n));
         await loc('#video-form [type=submit]').click();
         await card(n).waitFor();
       }
-      check((await visibleTexts(loc('ul[data-ready] > li > span'))).sort(),ids.map(title));
+      check((await visibleTexts(rows.locator('a'))).sort(),ids.map(title));
     }
     for (const [letter,ids] of groups) {
       await open(letter);
       await reloadVideos();
       check(await loc('h1').innerText(),studio(letter)+' videos');
-      check((await visibleTexts(loc('ul[data-ready] > li > span'))).sort(),ids.map(title));
+      check((await visibleTexts(rows.locator('a'))).sort(),ids.map(title));
     }
   });
   await criterion('AC-02', async () => {
@@ -135,17 +139,17 @@ try {
     }
   });
   await criterion('AC-03', async () => {
-    const video = card(1);
-    if (!await video.locator('details').evaluate(d=>d.open)) await video.locator('summary').click();
+    await card(1).getByRole('link', {name:title(1), exact:true}).click();
+    const video = p.getByRole('region', {name:'Revision notes', exact:true});
     const notes = ['Trim intro','Adjust color','Fade out'];
     for (const note of notes) {
       if (note !== notes[0]) await p.waitForTimeout(1100);
       await video.locator('textarea').fill(note);
-      await video.getByRole('button',{name:'Add note'}).click();
+      await video.getByRole('button',{name:'Add note for '+title(1),exact:true}).click();
       await video.locator('ol').getByText(note,{exact:true}).waitFor();
     }
-    await reloadVideos();
-    if (!await video.locator('details').evaluate(d=>d.open)) await video.locator('summary').click();
+    await p.reload();
+    await video.waitFor();
     const history = video.locator('ol li');
     check(await history.count(),3);
     check(await visibleTexts(history.locator('p')),notes.slice().reverse());
@@ -168,13 +172,14 @@ try {
     async function dashboard(Pending,Editing) {
       await nav('Dashboard');
       await loc('dl dd').first().waitFor();
-      check(await loc('dl > div').count(),5);
-      check((await visibleTexts(loc('dl dt'))).length,5);
-      check((await visibleTexts(loc('dl dd'))).length,5);
+      check(await loc('#counts > div').count(),6);
+      check((await visibleTexts(loc('#counts dt'))).length,6);
+      check((await visibleTexts(loc('#counts dd'))).length,6);
       const values = await loc('dl > div').evaluateAll(items=>Object.fromEntries(
         items.map(el=>[el.querySelector('dt').innerText,el.querySelector('dd').innerText])));
-      check(values,{Pending,Editing,Revision:'1',Done:'1','Total videos':'4'});
+      check(values,{Pending,Editing,Revision:'1',Done:'1','Total videos':'4',Clients:'2'});
     }
+    await open('A');
     await edit(2,'Editing');
     await open('B');
     await edit(3,'Revision');

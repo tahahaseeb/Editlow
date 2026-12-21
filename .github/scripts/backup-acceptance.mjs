@@ -84,7 +84,9 @@ try {
   assert.ok(reload.ok());
   assert.equal(page.url(), site);
   await button.waitFor();
-  assert.equal(await page.locator('.dashboard-counts dd').last().innerText(), '2');
+  const summary = page.getByRole('region', { name: 'Workspace summary', exact: true });
+  const videoCount = summary.getByText('Total videos', { exact: true }).locator('+ dd');
+  assert.equal(await videoCount.innerText(), String(fixture.videos.length));
   const before = await snapshot();
   assert.equal(before.document.raw, raw);
   console.log('PASS', step);

@@ -142,6 +142,32 @@ export function deadlineList(data, today) {
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }
 
+export function videoWorkspaceRows(data, { query = '', clientId = '', status = '', sort = 'deadline' }, today) {
+  const term = query.trim().toLowerCase();
+  const clients = new Map(data.clients.map(client => [client.id, client.name]));
+  return data.videos
+    .filter(video => (!clientId || video.clientId === clientId) &&
+      (!status || video.status === status) && video.title.toLowerCase().includes(term))
+    .sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) :
+      (a.deadline ?? '9999-99-99').localeCompare(b.deadline ?? '9999-99-99'))
+    .map(({ id, clientId, title, status, deadline, revisionNotes }) => ({
+      id, clientId, title, status, deadline, clientName: clients.get(clientId), noteCount: revisionNotes.length,
+      urgency: status === 'Done' || !deadline ? '' : deadline < today ? 'Overdue' : deadline === today ? 'Today' : '',
+    }));
+}
+
+export function dashboardAttention(data, today) {
+  const clients = new Map(data.clients.map(client => [client.id, client.name]));
+  const deadlines = deadlineList(data, today);
+  return {
+    overdue: deadlines.filter(video => video.overdue),
+    upcoming: deadlines.filter(video => !video.overdue),
+    revisions: data.videos.filter(video => video.status === 'Revision').map(video => ({
+      ...video, clientName: clients.get(video.clientId),
+    })),
+  };
+}
+
 export function searchWorkspace(data, query, clientsOnly = false) {
   const term = query.trim().toLowerCase();
   const clients = data.clients

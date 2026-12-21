@@ -207,8 +207,6 @@ export function setupWorkspace() {
   const updateFinder = setupFinder(menu);
   return data => {
     const today = new Date();
-    const date = document.querySelector('.today time');
-    if (date) date.textContent = today.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
     const day = calendarDate(today);
     due = deadlineList(data, day).filter(entry => entry.deadline <= day);
     alertButton.classList.toggle('unread', due.length > 0);
@@ -299,8 +297,6 @@ function setupPreferences(settings) {
     for (const avatar of document.querySelectorAll('.avatar')) {
       avatar.textContent = Array.from(name)[0]?.toUpperCase() || 'E';
     }
-    const greeting = document.querySelector('#welcome-title');
-    if (greeting) greeting.textContent = name ? 'Welcome back, ' + name + '!' : 'Welcome back!';
   }
   function read() {
     try {
