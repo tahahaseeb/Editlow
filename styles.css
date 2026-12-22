@@ -300,6 +300,8 @@ input::placeholder { color: var(--muted); }
 .video-editor > h2 { margin-block-end: 8px; }
 .video-editor .actions { margin-block-start: 14px; flex-wrap: wrap; }
 [data-video-saved]:not(:empty) { margin-block-start: 12px; }
+[data-video-handoff] { margin-block-start: 8px; }
+[data-video-handoff] p { margin-block-start: 6px; }
 .video-notes textarea { resize: vertical; margin-block-end: 10px; }
 .video-notes form { margin-block: 12px; }
 .video-notes li { margin: 14px 0; padding-inline-start: 14px; border-inline-start: 3px solid var(--accent); }

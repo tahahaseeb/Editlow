@@ -456,18 +456,25 @@ function setupVideos(form, storage, data, params, initialRevision) {
   }
 
   if (clientId) {
+    const handoff = form.querySelector('[data-video-handoff]');
+    const openVideo = handoff.querySelector('[data-open-video]');
     editor.querySelector('h2').textContent = 'New video';
     cancel.hidden = false;
     protectForm(form, async () => {
       saved.textContent = '';
-      await storage.update(current => createVideo(current, clientId, title.value, deadline.value || null));
+      handoff.hidden = true;
+      const committed = await storage.update(current => createVideo(current, clientId, title.value, deadline.value || null));
+      const created = committed.videos.at(-1);
       setFields(null);
+      openVideo.href = videoUrl(created.clientId, created.id);
+      handoff.hidden = false;
       saved.textContent = 'Video added.';
     });
     cancel.onclick = () => {
       if (metadataDirty() && !window.confirm('Discard your unsaved video?')) return;
       setFields(null);
       saved.textContent = '';
+      handoff.hidden = true;
       editor.hidden = true;
       if (location.hash === '#video-form') history.replaceState(history.state, '', videoUrl(clientId));
       render();

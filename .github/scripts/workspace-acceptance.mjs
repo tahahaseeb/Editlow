@@ -48,6 +48,9 @@ try {
     await page.setViewportSize({ width, height: 820 });
     await fits();
     assert.ok(await page.getByRole('link', { name: 'Add your first client', exact: true }).isVisible());
+    const introduction = page.locator('.first-run').getByText(/For freelance video editors/);
+    assert.ok(await introduction.isVisible());
+    assert.match(await introduction.innerText(), /client, then add a video project.*Attach footage.*revision feedback.*deadlines and pending work/);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   async function tabTo(selector, maxTabs = 32) {
@@ -462,6 +465,50 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS video filters, duplicate identities, stable sorting, midnight, responsive detail, history, draft warning and filtered return');
   await library.close();
+
+  const handoffContext = await browser.newContext({ viewport: { width: 390, height: 820 } });
+  const handoffPage = await handoffContext.newPage();
+  watchErrors(handoffPage);
+  await handoffPage.goto(root);
+  await handoffPage.getByRole('link', { name: 'Add your first client' }).click();
+  await handoffPage.getByLabel('Client name').fill('Handoff test studio');
+  await handoffPage.getByRole('button', { name: 'Add client', exact: true }).click();
+  await handoffPage.getByRole('link', { name: 'Add your first video' }).click();
+  const titleInput = handoffPage.getByLabel('Video title');
+  const openVideo = handoffPage.getByRole('link', { name: 'Open video', exact: true });
+  const add = handoffPage.getByRole('button', { name: 'Add video', exact: true });
+  const rows = handoffPage.getByRole('link', { name: 'Same title', exact: true });
+  assert.equal(await openVideo.count(), 0);
+  await titleInput.fill('Same title');
+  await add.press('Enter');
+  await openVideo.waitFor();
+  const firstHref = await openVideo.getAttribute('href');
+  assert.equal(firstHref, await rows.first().getAttribute('href'));
+  assert.equal(await titleInput.inputValue(), '');
+  assert.ok(await add.isEnabled());
+  assert.ok(await handoffPage.getByText('Open this video to attach footage, update its details, and add revision notes.').isVisible());
+  await titleInput.fill('Same title');
+  await add.press('Enter');
+  await handoffPage.waitForFunction(firstHref => {
+    const link = document.querySelector('[data-open-video]');
+    return !link.closest('[hidden]') && link.getAttribute('href') !== firstHref;
+  }, firstHref);
+  const latestHref = await openVideo.getAttribute('href');
+  assert.equal(await rows.count(), 2);
+  assert.deepEqual(new Set(await rows.evaluateAll(links => links.map(link => link.getAttribute('href')))), new Set([firstHref, latestHref]));
+  assert.ok(await titleInput.evaluate(input => input === document.activeElement));
+  for (let i = 0; i < 12; i++) {
+    if (await openVideo.evaluate(link => link === document.activeElement)) break;
+    await handoffPage.keyboard.press('Tab');
+  }
+  assert.ok(await openVideo.evaluate(link => link === document.activeElement && getComputedStyle(link).outlineStyle === 'solid'));
+  await handoffPage.keyboard.press('Enter');
+  await handoffPage.waitForURL(new URL(latestHref, root).href);
+  await handoffPage.getByLabel('Attach video', { exact: true }).waitFor();
+  await handoffPage.getByRole('textbox', { name: 'New revision note for Same title' }).waitFor();
+  assert.deepEqual(errors, []);
+  await handoffContext.close();
+  console.log('PASS keyboard creation handoff opens the exact latest saved video with duplicate titles and retains the creation form');
 } finally {
   await browser.close();
 }
